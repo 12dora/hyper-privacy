@@ -218,7 +218,7 @@ public object DexScanner {
                 containerEnd = minOf(size, MAX_ENTRY_BYTES)
                 if (size > MAX_ENTRY_BYTES) clipped = true
             }
-            if (fileSize > MAX_SECTION_BYTES || start + fileSize > containerEnd) clipped = true
+            if (isClipped(start, fileSize)) clipped = true
             val end = minOf(start + minOf(fileSize, MAX_SECTION_BYTES), containerEnd)
             if (end <= reader.position) return null
             return Section(
@@ -230,6 +230,10 @@ public object DexScanner {
                 typeOff = header.uintAt(OFF_TYPE_IDS + INT_BYTES),
             )
         }
+
+        /** Whether the section at [start] of [fileSize] bytes is cut short by a section or container bound. */
+        private fun isClipped(start: Long, fileSize: Long): Boolean =
+            fileSize > MAX_SECTION_BYTES || start + fileSize > containerEnd
 
         /** `container_size` from the 041 header tail, or `null` if `header_offset` is not [start]. */
         private fun readContainerSize(start: Long): Long? {
