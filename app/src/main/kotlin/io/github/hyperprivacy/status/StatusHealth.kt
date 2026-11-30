@@ -16,6 +16,7 @@ import io.github.hyperprivacy.core.rule.Baseline
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.rule.DeviceBuild
 import io.github.hyperprivacy.core.rule.Rule
+import io.github.hyperprivacy.core.rule.RulePayload
 import io.github.hyperprivacy.core.scope.DeviceCoverage
 import io.github.hyperprivacy.core.status.HookState
 import io.github.hyperprivacy.core.status.ObservedEndpoint
@@ -23,7 +24,8 @@ import io.github.hyperprivacy.core.status.ProcessMeta
 
 /*
  * Rule health queries over a [StatusStore], for the UI. All of them read SharedPreferences and the
- * PackageManager, so call them off the main thread.
+ * PackageManager, and the first query after an app update may scan that app's APKs
+ * ([TargetScans]), so call them off the main thread.
  */
 
 /** Health of [rule] in each of its target packages, plus versions; [RuleHealthRow.health] is the aggregate. */
@@ -129,10 +131,17 @@ private class HealthSnapshot(private val store: StatusStore) {
 
     fun row(rule: Rule, enabled: Boolean): RuleHealthRow {
         val packages = rule.packages.sorted().map { pkg ->
-            val signals = signals(rule, pkg, enabled)
+            var signals = signals(rule, pkg, enabled)
+            var health = RuleHealth.evaluate(rule, signals, clock)
+            // Only a would-be BROKEN or NEEDS_REVIEW result pays for the APK scan (once per build,
+            // cached); a removal proven once keeps the rule NOT_APPLICABLE after a reboot too.
+            if ((health == Health.BROKEN || health == Health.NEEDS_REVIEW) && targetRemoved(rule, pkg)) {
+                signals = signals.copy(targetRemoved = true)
+                health = RuleHealth.evaluate(rule, signals, clock)
+            }
             PackageHealthRow(
                 packageName = pkg,
-                health = RuleHealth.evaluate(rule, signals, clock),
+                health = health,
                 currentVersionCode = signals.currentVersionCode,
                 baselineVersionCode = signals.baselineVersionCode,
                 lastActiveVersionCode = signals.history.lastActiveVersion,
@@ -160,6 +169,16 @@ private class HealthSnapshot(private val store: StatusStore) {
             lastHitAt = status?.lastHitAt,
             enabled = enabled,
         )
+    }
+
+    /**
+     * Whether [pkg]'s installed code no longer ships the Java package of the class [rule] hooks
+     * ([HealthSignals.targetRemoved]). Only METHOD rules have such a class; system_server has no
+     * APK of its own to scan: it answers false.
+     */
+    private fun targetRemoved(rule: Rule, pkg: String): Boolean {
+        val className = (rule.payload as? RulePayload.Method)?.className ?: return false
+        return pkg != Catalog.SYSTEM_SCOPE && store.targetScans.isRemoved(DeviceCoverage.versionPackage(pkg), className)
     }
 
     private fun installedVersion(pkg: String): Long? {

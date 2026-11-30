@@ -148,6 +148,55 @@ class RuleHealthTest {
         ),
     )
 
+    /** The vendor removed the target from the installed version ([HealthSignals.targetRemoved]). */
+    private val removedCases = listOf(
+        Case("missed, target removed", m, h.copy(ruleState = MISSED, targetRemoved = true), na),
+        Case("missed, code still shipped", m, h.copy(ruleState = MISSED, targetRemoved = false), Health.BROKEN),
+        Case(
+            "removed in an update, other device",
+            m,
+            h.copy(onSurveyedDevice = false, currentVersionCode = 101, ruleState = MISSED, targetRemoved = true),
+            na,
+        ),
+        Case(
+            "removed, never active",
+            m,
+            neverActive.copy(ruleState = MISSED, ruleReportedAt = now, targetRemoved = true),
+            na,
+        ),
+        Case("removed but hooked this boot", m, h.copy(targetRemoved = true), Health.OK),
+        Case(
+            "removed stays not applicable after a reboot",
+            m,
+            h.copy(ruleState = MISSED, ruleReportedAt = boot - 1, lastProcessSeenAt = boot - 1, targetRemoved = true),
+            na,
+        ),
+        Case(
+            "removed beats a pending review",
+            m,
+            h.copy(
+                onSurveyedDevice = false,
+                currentVersionCode = 101,
+                ruleReportedAt = boot - 1,
+                lastProcessSeenAt = boot - 1,
+                targetRemoved = true,
+            ),
+            na,
+        ),
+        Case(
+            "removed, but active this boot with a new version: the live report wins",
+            m,
+            h.copy(currentVersionCode = 101, targetRemoved = true),
+            Health.NEEDS_REVIEW,
+        ),
+        Case(
+            "not installed beats removed",
+            m,
+            h.copy(installed = false, ruleState = MISSED, targetRemoved = true),
+            Health.NOT_INSTALLED,
+        ),
+    )
+
     private val reviewCases = listOf(
         Case("version upgraded", d, h.copy(currentVersionCode = 101), Health.NEEDS_REVIEW),
         Case("version downgraded", d, h.copy(currentVersionCode = 99), Health.NEEDS_REVIEW),
@@ -161,9 +210,32 @@ class RuleHealthTest {
         Case("unknown current version", d, h.copy(currentVersionCode = null), Health.OK),
         Case("version change beats idle", d, quiet(window).copy(currentVersionCode = 1), Health.NEEDS_REVIEW),
         Case(
-            "surveyed device ignores history",
+            "surveyed device: active with the installed version settles the review",
             d,
             h.copy(currentVersionCode = 200, history = activeBefore.copy(lastActiveVersion = 200)),
+            Health.OK,
+        ),
+        Case(
+            "surveyed device: settled even before this boot's report",
+            m,
+            h.copy(
+                currentVersionCode = 200,
+                history = activeBefore.copy(lastActiveVersion = 200),
+                ruleReportedAt = boot - 1,
+                lastProcessSeenAt = boot - 1,
+            ),
+            Health.NOT_RUN,
+        ),
+        Case(
+            "surveyed device: active only with another version",
+            d,
+            h.copy(currentVersionCode = 200, history = activeBefore.copy(lastActiveVersion = 150)),
+            Health.NEEDS_REVIEW,
+        ),
+        Case(
+            "surveyed device: never active, baseline differs",
+            d,
+            neverActive.copy(currentVersionCode = 200),
             Health.NEEDS_REVIEW,
         ),
     )
@@ -260,7 +332,8 @@ class RuleHealthTest {
 
     @Test
     fun `evaluation table`() {
-        val all = notInstalledCases + brokenCases + notApplicableCases + reviewCases + historyReviewCases +
+        val all = notInstalledCases + brokenCases + notApplicableCases + removedCases + reviewCases +
+            historyReviewCases +
             notRunCases + idleCases +
             Case("healthy", d, h, Health.OK)
         val failures = all.mapNotNull { case ->
@@ -283,6 +356,7 @@ class RuleHealthTest {
         assertEquals(Health.NOT_INSTALLED, Health.worst(emptyList()))
         assertEquals(Health.OK, Health.worst(listOf(Health.NOT_INSTALLED, Health.NOT_RUN, Health.OK)))
         assertEquals(Health.IDLE, Health.worst(listOf(Health.OK, Health.IDLE)))
+        assertEquals(Health.IDLE, Health.worst(listOf(Health.NEEDS_REVIEW, Health.IDLE)))
         assertEquals(Health.BROKEN, Health.worst(Health.entries))
         assertEquals(Health.OK, Health.worst(listOf(Health.NOT_APPLICABLE, Health.OK, Health.NOT_APPLICABLE)))
         assertEquals(Health.NOT_RUN, Health.worst(listOf(Health.NOT_APPLICABLE, Health.NOT_RUN)))
@@ -293,8 +367,8 @@ class RuleHealthTest {
     fun `ui order of states`() {
         val expected = listOf(
             Health.BROKEN,
-            Health.NEEDS_REVIEW,
             Health.IDLE,
+            Health.NEEDS_REVIEW,
             Health.OK,
             Health.NOT_RUN,
             Health.NOT_APPLICABLE,

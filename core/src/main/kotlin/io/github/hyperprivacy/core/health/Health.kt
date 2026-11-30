@@ -1,25 +1,28 @@
 package io.github.hyperprivacy.core.health
 
 /**
- * Whether a rule still matches its target app, from most to least urgent. Declaration order is
- * the aggregation order: across a rule's packages the first (most urgent) state wins, so a rule
- * that is [OK] in one app and [NOT_APPLICABLE] in another is [OK] overall.
+ * Whether a rule still matches its target app, from most to least urgent: states the user can act
+ * on ([BROKEN], [IDLE]) come before [NEEDS_REVIEW], which settles itself once the app runs.
+ * Declaration order is the aggregation order: across a rule's packages the first (most urgent)
+ * state wins, so a rule that is [OK] in one app and [NOT_APPLICABLE] in another is [OK] overall.
  */
 public enum class Health {
     /**
      * The enforcement point was not found in a process that ran this boot, although the rule was
-     * active in this package on this device before: the vendor changed the interface.
+     * active in this package on this device before and its code is still shipped: the vendor
+     * changed the interface.
      */
     BROKEN,
 
-    /**
-     * The app version differs from the reference (the surveyed baseline on the surveyed device,
-     * else the version the rule was last active with here); the rule may need re-checking.
-     */
-    NEEDS_REVIEW,
-
     /** Hooked and running, but nothing blocked for [RuleHealth.IDLE_DAYS] days: the channel may have moved. */
     IDLE,
+
+    /**
+     * The app version differs from the reference (the surveyed baseline on the surveyed device,
+     * else the version the rule was last active with here) and the rule has not been active with
+     * this version here yet; the rule may need re-checking.
+     */
+    NEEDS_REVIEW,
 
     /** Hooked; nothing suggests the rule is stale. */
     OK,
@@ -28,8 +31,9 @@ public enum class Health {
     NOT_RUN,
 
     /**
-     * The target class or sink does not exist in this package on this device and never did: this
-     * app (or this model's build of it) does not ship what the rule targets. Never needs attention.
+     * The target class or sink does not exist in this package on this device: this app (or this
+     * model's build of it) never shipped what the rule targets, or the installed version removed
+     * it (see [HealthSignals.targetRemoved]). Never needs attention.
      */
     NOT_APPLICABLE,
 

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.hyperprivacy.BuildConfig
 import io.github.hyperprivacy.ModuleConnection
+import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.config.ConfigBackup
 import io.github.hyperprivacy.core.config.ConfigCodec
 import io.github.hyperprivacy.core.health.RebootAdvice
@@ -327,6 +328,8 @@ private class Backend(
     val health: RuleHealthSource,
     view: RuleCatalogView,
     val versionName: String,
+    /** The localised name of system_server, read again whenever the apps are reloaded. */
+    private val systemLabel: () -> String,
 ) {
     /** Rebuilt by [refreshApps] when apps are installed or removed; written on the worker only. */
     @Volatile
@@ -340,7 +343,7 @@ private class Backend(
         val pm = store.packageManager
         val installed = InstalledApps.installed(pm, Catalog.allPackages)
         if (view.apps.matches(installed)) return
-        view = RuleCatalogView(store, health, InstalledApps.load(pm, installed), Catalog.rules)
+        view = RuleCatalogView(store, health, InstalledApps.load(pm, installed, systemLabel()), Catalog.rules)
     }
 
     companion object {
@@ -349,10 +352,12 @@ private class Backend(
             store.registerListener(listener)
             val health: RuleHealthSource = StoreHealthSource(store)
             val pm = application.packageManager
-            val apps = InstalledApps.load(pm, InstalledApps.installed(pm, Catalog.allPackages))
+            val systemLabel = { application.getString(R.string.conflict_system_label) }
+            val apps = InstalledApps.load(pm, InstalledApps.installed(pm, Catalog.allPackages), systemLabel())
             val version = runCatching { pm.getPackageInfo(application.packageName, 0).versionName }
                 .getOrNull().orEmpty()
-            return Backend(store, health, RuleCatalogView(store, health, apps, Catalog.rules), version)
+            val view = RuleCatalogView(store, health, apps, Catalog.rules)
+            return Backend(store, health, view, version, systemLabel)
         }
     }
 }
