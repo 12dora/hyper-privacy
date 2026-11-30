@@ -56,10 +56,6 @@
         <item quantity="one">%1$d stopped working</item>
         <item quantity="other">%1$d stopped working</item>
     </plurals>
-    <plurals name="attention_review">
-        <item quantity="one">%1$d to review</item>
-        <item quantity="other">%1$d to review</item>
-    </plurals>
     <plurals name="attention_idle">
         <item quantity="one">%1$d idle</item>
         <item quantity="other">%1$d idle</item>
@@ -131,14 +127,14 @@
 
     <!-- Rule health -->
     <string name="health_broken">Stopped working</string>
-    <string name="health_review">To review</string>
+    <string name="health_review">Pending check</string>
     <string name="health_idle">Idle</string>
     <string name="health_ok">OK</string>
     <string name="health_not_run">Not running</string>
     <string name="health_not_applicable">Not applicable</string>
     <string name="health_not_installed">Not installed</string>
     <string name="health_broken_desc">The app changed internally; this rule no longer applies</string>
-    <string name="health_review_desc">The app was updated; this rule may need a check</string>
+    <string name="health_review_desc">App updated; checked automatically on its next run</string>
     <string name="health_idle_desc">Nothing blocked for a long time; reporting may have moved</string>
     <string name="health_title">Rule health</string>
     <string name="health_all_ok">No problems found</string>
@@ -211,7 +207,7 @@
     <string name="settings_self_hide">Hide this module</string>
     <string name="settings_self_hide_summary">Hidden from third-party apps</string>
     <string name="settings_diagnostics">Diagnostics</string>
-    <string name="settings_health_summary">See rules that stopped working or need review</string>
+    <string name="settings_health_summary">See stopped and pending rules</string>
     <string name="settings_diag_mode">Diagnostic mode</string>
     <string name="settings_diag_mode_summary">Logs app requests to find new reporting channels</string>
     <string name="settings_endpoints">Discovered endpoints</string>

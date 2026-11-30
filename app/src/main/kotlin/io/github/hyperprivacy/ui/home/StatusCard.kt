@@ -210,7 +210,6 @@ private fun AttentionRow(attention: Attention, onClick: () -> Unit) {
     val parts = if (attention.rules > 0) {
         listOf(
             R.plurals.attention_broken to attention.broken,
-            R.plurals.attention_review to attention.review,
             R.plurals.attention_idle to attention.idle,
             R.plurals.attention_suspected_short to attention.suspected,
         ).filter { it.second > 0 }.map { (id, count) -> pluralStringResource(id, count, count) }
