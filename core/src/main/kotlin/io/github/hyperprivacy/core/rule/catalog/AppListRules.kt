@@ -2,6 +2,7 @@ package io.github.hyperprivacy.core.rule.catalog
 
 import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.core.rule.MethodPattern
+import io.github.hyperprivacy.core.rule.MethodShape
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.core.rule.RulePayload
 import io.github.hyperprivacy.core.rule.Text
@@ -80,10 +81,10 @@ internal val appListRules: List<Rule> = listOf(
         summary = Text("阻止上传本机应用安装包", "Blocks uploads of installed APKs"),
         payload = RulePayload.Method(
             className = "com.miui.guardprovider.action.impl.CollectPackagesAction",
-            method = MethodPattern.parse("a"),
+            method = MethodPattern.parse("*"),
             allowNullReturn = true,
             params = listOf("android.content.Context", "java.lang.Object"),
-            returns = "q5",
+            returns = MethodShape.OBFUSCATED,
         ),
         category = Category.APP_LIST,
         evidence = "dex: a server-triggered push action collects installed packages and uploads the full APK " +
