@@ -12,9 +12,9 @@ package io.github.hyperprivacy.core.scope
  * current generation's failure counts ([onFailed]); a superseded one's is LSPosed's replace signal
  * and is ignored. An approval counts whichever generation it answers: the packages were granted.
  *
- * A timeout ([onTimeout]) is reported once but keeps the request open, so a late approval is still
- * applied; LSPosed's own notification expires after an hour ([expire]). Packages stay in
- * [requesting] until answered, removed, or expired.
+ * A timeout ([onTimeout]) is reported once and takes the request's packages out of [requesting], so
+ * the user can ask again (which re-sends them as a new generation); the request itself stays open, so
+ * a late approval is still applied. LSPosed's own notification expires after an hour ([expire]).
  */
 public class ScopeBatch<C : Any> {
     /** One `requestScope` call to make: never empty. */
@@ -60,6 +60,28 @@ public class ScopeBatch<C : Any> {
 
     private class Generation<C>(val id: Int, val packages: List<String>, val owners: Map<String, Set<C>>) {
         var reported = false
+
+        /**
+         * This generation's answer split by client: who asked when it was sent plus who wants each
+         * package now ([wants]); [current] are the packages it still asks for (empty once superseded).
+         */
+        fun answer(kind: Kind, approved: Set<String>, wants: Map<String, Set<C>>, current: Set<String>): Answer<C> {
+            val first = !reported
+            reported = true
+            val packages = LinkedHashMap<C, MutableSet<String>>()
+            val currentByClient = LinkedHashMap<C, MutableSet<String>>()
+            for (pkg in this.packages) {
+                val now = wants[pkg].orEmpty()
+                for (client in owners[pkg].orEmpty() + now) {
+                    packages.getOrPut(client) { LinkedHashSet() }.add(pkg)
+                    if (pkg in current && client in now) currentByClient.getOrPut(client) { LinkedHashSet() }.add(pkg)
+                }
+            }
+            val parts = packages.mapValues { (client, pkgs) ->
+                Part(pkgs, pkgs.filterTo(LinkedHashSet()) { it in approved }, currentByClient[client].orEmpty())
+            }
+            return Answer(id, kind, first, parts)
+        }
     }
 
     /** Who wants each package that is queued or in the open request. */
@@ -80,17 +102,12 @@ public class ScopeBatch<C : Any> {
     /** The open generation, `null` when none. */
     public val openGeneration: Int? get() = open?.id
 
-    /** Every package queued or in the open request. */
-    public val requesting: Set<String> get() = queued + openWanted
+    /** Every package queued or in an open request that has not timed out: a new ask would add nothing. */
+    public val requesting: Set<String> get() = if (open?.reported == false) queued + openWanted else queued.toSet()
 
-    /** [client]'s packages queued or in the open request (timed out or not). */
-    public fun requesting(client: C): Set<String> = ownedBy(client, requesting)
-
-    /** [client]'s packages queued or in an open request that has not timed out: a new ask would add nothing. */
-    public fun awaiting(client: C): Set<String> {
-        val live = if (open?.reported == false) queued + openWanted else queued
-        return ownedBy(client, live)
-    }
+    /** [client]'s share of [requesting]. */
+    public fun requesting(client: C): Set<String> =
+        requesting.filterTo(LinkedHashSet()) { client in wants[it].orEmpty() }
 
     /**
      * Wants [packages] for [client]. Returns whether a [send] is due: something is queued that the
@@ -136,9 +153,10 @@ public class ScopeBatch<C : Any> {
 
     /** LSPosed added [approved] (the installed part of the list) for [generation], current or superseded. */
     public fun onApproved(generation: Int, approved: Collection<String>): Answer<C>? {
-        val answered = find(generation) ?: return null
+        val answered = open?.takeIf { it.id == generation } ?: superseded[generation] ?: return null
         val added = answered.packages.filterTo(LinkedHashSet()) { it in approved }
-        val answer = answer(answered, Kind.APPROVED, added)
+        val current = if (answered === open) openWanted else emptySet()
+        val answer = answered.answer(Kind.APPROVED, added, wants, current)
         added.forEach(::drop)
         settle(answered)
         return answer
@@ -154,7 +172,7 @@ public class ScopeBatch<C : Any> {
             superseded.remove(generation)
             return null
         }
-        val answer = answer(failed, Kind.FAILED, emptySet())
+        val answer = failed.answer(Kind.FAILED, emptySet(), wants, openWanted)
         settle(failed)
         return answer
     }
@@ -162,37 +180,13 @@ public class ScopeBatch<C : Any> {
     /** The local wait for [generation] ran out: reported once; the request stays open. */
     public fun onTimeout(generation: Int): Answer<C>? {
         val waiting = open?.takeIf { it.id == generation && !it.reported } ?: return null
-        return answer(waiting, Kind.NO_RESPONSE, emptySet())
+        return waiting.answer(Kind.NO_RESPONSE, emptySet(), wants, openWanted)
     }
 
     /** LSPosed's notification for [generation] is gone for sure: stop waiting, silently. */
     public fun expire(generation: Int) {
         superseded.remove(generation)
         open?.takeIf { it.id == generation }?.let(::settle)
-    }
-
-    private fun ownedBy(client: C, packages: Set<String>): Set<String> =
-        packages.filterTo(LinkedHashSet()) { client in wants[it].orEmpty() }
-
-    private fun find(generation: Int): Generation<C>? = open?.takeIf { it.id == generation } ?: superseded[generation]
-
-    private fun answer(generation: Generation<C>, kind: Kind, approved: Set<String>): Answer<C> {
-        val first = !generation.reported
-        generation.reported = true
-        val isOpen = generation === open
-        val packages = LinkedHashMap<C, MutableSet<String>>()
-        val current = LinkedHashMap<C, MutableSet<String>>()
-        for (pkg in generation.packages) {
-            val now = wants[pkg].orEmpty()
-            for (client in generation.owners[pkg].orEmpty() + now) {
-                packages.getOrPut(client) { LinkedHashSet() }.add(pkg)
-                if (isOpen && pkg in openWanted && client in now) current.getOrPut(client) { LinkedHashSet() }.add(pkg)
-            }
-        }
-        val parts = packages.mapValues { (client, pkgs) ->
-            Part(pkgs, pkgs.filterTo(LinkedHashSet()) { it in approved }, current[client].orEmpty())
-        }
-        return Answer(generation.id, kind, first, parts)
     }
 
     /** [generation] is answered: no longer open or awaiting an approval. */

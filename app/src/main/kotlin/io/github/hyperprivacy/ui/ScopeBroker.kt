@@ -46,11 +46,11 @@ internal class ScopeBroker(
         clients[client] = Registration(listener, onChange)
     }
 
-    /** [client]'s packages in a queued or open request, also one that timed out but may still be approved. */
+    /**
+     * [client]'s packages in a queued or open request that has not timed out. A timed-out request is
+     * still listened to (a late approval applies) but no longer counts, so the user can ask again.
+     */
     fun requesting(client: Client): Set<String> = batch.requesting(client)
-
-    /** [client]'s packages in a queued or open request that has not timed out. */
-    fun awaiting(client: Client): Set<String> = batch.awaiting(client)
 
     /** Asks LSPosed for [packages] on behalf of [client], together with whatever else is waiting. */
     fun request(client: Client, packages: Collection<String>) {
