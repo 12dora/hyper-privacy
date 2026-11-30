@@ -76,7 +76,10 @@ internal fun SelectionBar(
             }
         },
     ) {
-        TextButton(onClick = { if (allSelected) actions.onClearSelection() else actions.onSelect(selectable, true) }) {
+        TextButton(
+            onClick = { if (allSelected) actions.onClearSelection() else actions.onSelect(selectable, true) },
+            enabled = selectable.isNotEmpty(),
+        ) {
             Text(stringResource(if (allSelected) R.string.apps_select_none else R.string.apps_select_all))
         }
         var open by remember { mutableStateOf(false) }
@@ -179,10 +182,6 @@ internal fun UserAppRow(
     val (summary, tint) = appSummary(app)
     val switchable = app.selectable(canEdit)
     val haptics = LocalHapticFeedback.current
-    val description = stringResource(
-        if (selecting) R.string.apps_select_description else R.string.apps_protect_description,
-        app.label,
-    )
     val behavior = if (selecting) {
         Modifier.toggleable(value = selected, enabled = switchable, role = Role.Checkbox, onValueChange = onSelect)
     } else {
@@ -221,6 +220,7 @@ internal fun UserAppRow(
         if (selecting) {
             Checkbox(checked = selected, onCheckedChange = null, enabled = switchable)
         } else {
+            val description = stringResource(R.string.apps_protect_description, app.label)
             Switch(
                 checked = app.protected,
                 onCheckedChange = onToggle,

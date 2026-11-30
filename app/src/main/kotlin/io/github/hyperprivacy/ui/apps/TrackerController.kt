@@ -154,7 +154,8 @@ internal class TrackerController(
     override fun setProtected(packages: Collection<String>, on: Boolean) {
         scope.launch(worker) {
             val target = prefs() ?: return@launch
-            val stored = runCatching { target.all }.getOrNull().orEmpty()
+            // Unreadable preferences are not an empty state: nothing is written then.
+            val stored = runCatching { target.all }.getOrNull() ?: return@launch
             val writes = batchWrites(
                 packages = packages,
                 on = on,
@@ -211,7 +212,9 @@ internal class TrackerController(
 
     override fun requestScope(packages: Collection<String>) {
         scope.launch(worker) {
-            scopes.request(packages)
+            // The page may still show an app whose protection was just turned off.
+            val wanted = packages.filter { protection(it) == Protection.ON }
+            if (wanted.isNotEmpty()) scopes.request(wanted)
             publish()
         }
     }

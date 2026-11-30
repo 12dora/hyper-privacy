@@ -290,7 +290,6 @@
     <string name="apps_search_hint">Search app name or package</string>
     <string name="apps_search_empty">No matching apps</string>
     <string name="apps_protect_description">Protection for %1$s</string>
-    <string name="apps_select_description">Select %1$s</string>
     <plurals name="apps_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>

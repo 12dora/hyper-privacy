@@ -46,6 +46,7 @@ internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memor
         canEdit = state.module.canEdit,
         onlyTrackers = memory.onlyTrackers,
         selection = memory.selected,
+        checking = state.module == ModuleState.CHECKING,
         search = search,
         actions = actions,
         listState = memory.scroll.list,
