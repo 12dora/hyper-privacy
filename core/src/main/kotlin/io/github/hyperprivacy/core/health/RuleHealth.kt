@@ -24,6 +24,10 @@ import java.util.concurrent.TimeUnit
  * @property history whether the rule was ever active in this package on this device, and with
  *   which app version last.
  * @property sinksEverActive sinks of this package that were ACTIVE at least once on this device.
+ * @property targetRemoved the installed version provably no longer ships the target: for a METHOD
+ *   rule, a complete scan of the package's APKs found no type in the Java package of the hooked
+ *   class (see [TargetPresence]). `false` when unknown; callers check it only for would-be
+ *   [Health.BROKEN] results.
  */
 public data class HealthSignals(
     val installed: Boolean,
@@ -39,6 +43,7 @@ public data class HealthSignals(
     val activeSince: Long? = null,
     val lastHitAt: Long? = null,
     val enabled: Boolean = true,
+    val targetRemoved: Boolean = false,
 )
 
 /** Evaluation time ([now]) and the wall-clock time of the current boot ([bootAt]). */
@@ -71,10 +76,13 @@ public object RuleHealth {
      * First match wins:
      * 1. [Health.NOT_INSTALLED];
      * 2. [Health.BROKEN]: the target is missing this boot (the rule reported MISSED, or for
-     *    DOMAIN/URL every relevant sink reported this boot is MISSED) and it was active here
-     *    before (see [wasActive]);
-     * 3. [Health.NOT_APPLICABLE]: the target is missing this boot and never was active here;
-     * 4. [Health.NEEDS_REVIEW]: the installed version and the [reviewReference] are known and differ;
+     *    DOMAIN/URL every relevant sink reported this boot is MISSED), it was active here before
+     *    (see [wasActive]), and the vendor did not remove it ([HealthSignals.targetRemoved] is false:
+     *    the target was renamed, moved or reshaped, so the rule needs fixing);
+     * 3. [Health.NOT_APPLICABLE]: the target is missing this boot and either never was active here
+     *    or was removed from the installed version (nothing left to block);
+     * 4. [Health.NEEDS_REVIEW]: the installed version and the [reviewReference] are known and differ,
+     *    and the rule has not been ACTIVE with the installed version here (see [versionChanged]);
      * 5. [Health.NOT_RUN]: nothing from this package since boot;
      * 6. [Health.IDLE]: see [isIdle]; never when [idleApplies] is false ([Rule.preventive] rules);
      * 7. [Health.OK].
@@ -89,7 +97,7 @@ public object RuleHealth {
         val missing = ruleState == HookState.MISSED || allSinksMissed(kind, signals.sinkStates)
         return when {
             !signals.installed -> Health.NOT_INSTALLED
-            missing && wasActive(kind, signals) -> Health.BROKEN
+            missing && wasActive(kind, signals) && !signals.targetRemoved -> Health.BROKEN
             missing -> Health.NOT_APPLICABLE
             versionChanged(signals) -> Health.NEEDS_REVIEW
             ruleState == null && !isThisBoot(signals.lastProcessSeenAt, clock) -> Health.NOT_RUN
@@ -126,8 +134,15 @@ public object RuleHealth {
     public fun reviewReference(signals: HealthSignals): Long? =
         if (signals.onSurveyedDevice) signals.baselineVersionCode else signals.history.lastActiveVersion
 
+    /**
+     * The installed version differs from the [reviewReference] and the rule was not yet ACTIVE with
+     * it here. On the surveyed device the baseline is the reference, but an ACTIVE report from the
+     * installed version ([ActivationHistory.lastActiveVersion]) settles the review there too, so
+     * it never sticks once the new version has run with the rule active.
+     */
     private fun versionChanged(signals: HealthSignals): Boolean {
         val current = signals.currentVersionCode ?: return false
+        if (signals.history.lastActiveVersion == current) return false
         val reference = reviewReference(signals) ?: return false
         return current != reference
     }
