@@ -106,7 +106,7 @@ internal class Shell(
     }
 
     /**
-     * Back: a deeper page first, then an open search of the Apps tab, then from another tab to
+     * Back: a deeper page first, then the selection and an open search of the Apps tab, then from another tab to
      * Overview; on Overview the system takes it (exit).
      */
     val canGoBack: Boolean get() = nav.stack.size > 1 || tab != Tab.OVERVIEW
@@ -118,6 +118,8 @@ internal class Shell(
                 if (nav.stack.last() == Route.Search) system.query = ""
                 nav.pop()
             }
+
+            tab == Tab.APPS && apps.selecting -> apps.clearSelection()
 
             tab == Tab.APPS && apps.searching -> apps.closeSearch()
 

@@ -57,9 +57,16 @@ internal interface AppsModel {
     /** Lists and scans apps the first time an Apps page is shown; later calls do nothing. */
     fun start()
 
-    fun setProtected(packageName: String, on: Boolean)
+    /** Turns protection on or off for [packages] in one write and, on, one LSPosed request. */
+    fun setProtected(packages: Collection<String>, on: Boolean)
 
-    fun retryScope(packageName: String)
+    fun setProtected(packageName: String, on: Boolean) = setProtected(listOf(packageName), on)
+
+    /** Asks LSPosed again for an app whose protection is on but which is not in the scope yet. */
+    fun retryScope(packageName: String) = requestScope(listOf(packageName))
+
+    /** Asks LSPosed in one request for the scope of protected [packages] that lack it. */
+    fun requestScope(packages: Collection<String>)
 
     fun set(switch: AppSwitch, on: Boolean)
 

@@ -28,9 +28,16 @@ internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memor
             onFilterChange = { memory.onlyTrackers = it },
             onSearchChange = { memory.searching = it },
             onQueryChange = { memory.query = it },
-            onToggle = trackers::setProtected,
+            onToggle = { packageName, on -> trackers.setProtected(packageName, on) },
             onOpen = { nav.push(Route.UserApp(it)) },
             onOpenDefaults = { nav.push(Route.AppDefaults) },
+            onSelect = memory::select,
+            onClearSelection = memory::clearSelection,
+            onProtectSelected = { packages, on ->
+                trackers.setProtected(packages, on)
+                memory.clearSelection()
+            },
+            onRequestScope = trackers::requestScope,
         )
     }
     val search = remember(memory.searching, memory.query) { AppsSearch(memory.searching, memory.query) }
@@ -38,6 +45,7 @@ internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memor
         state = apps,
         canEdit = state.module.canEdit,
         onlyTrackers = memory.onlyTrackers,
+        selection = memory.selected,
         search = search,
         actions = actions,
         listState = memory.scroll.list,
