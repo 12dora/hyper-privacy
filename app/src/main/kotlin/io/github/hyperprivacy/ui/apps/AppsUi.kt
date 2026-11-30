@@ -113,6 +113,13 @@ internal class AppsActions(
     val onToggle: (String, Boolean) -> Unit,
     val onOpen: (String) -> Unit,
     val onOpenDefaults: () -> Unit = {},
+    /** Selects (`true`) or deselects these apps. */
+    val onSelect: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    val onClearSelection: () -> Unit = {},
+    /** Turns protection on or off for the selected apps; the selection ends with it. */
+    val onProtectSelected: (Collection<String>, Boolean) -> Unit = { _, _ -> },
+    /** Asks LSPosed, in one request, for the scope of these protected apps. */
+    val onRequestScope: (Collection<String>) -> Unit = {},
 )
 
 /** Callbacks of the app detail page. */

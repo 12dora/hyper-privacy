@@ -1,7 +1,10 @@
 package io.github.hyperprivacy.ui.apps
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +16,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -28,19 +37,26 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +84,10 @@ import io.github.hyperprivacy.ui.components.listPadding
  * The Apps tab: user-installed apps outside the catalog: icon, name, one line on what the offline scan found,
  * and the protection switch. The list fills in while apps are checked; [onlyTrackers] narrows it to
  * apps with at least one detected SDK, and [search] to apps whose label or package matches.
+ *
+ * A long press selects an app and turns the title bar into the selection bar; [selection] holds the
+ * picked packages. Protected apps that lack LSPosed scope without a request open are offered one
+ * request for all of them above the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +98,7 @@ internal fun AppsScreen(
     search: AppsSearch,
     actions: AppsActions,
     modifier: Modifier = Modifier,
+    selection: Set<String> = emptySet(),
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -86,10 +107,27 @@ internal fun AppsScreen(
     val shown = remember(state.apps, onlyTrackers, search) {
         state.apps.filter { (!onlyTrackers || it.sdkCount > 0) && search.matches(it) }
     }
+    val selectable = remember(shown, canEdit) { selectablePackages(shown, canEdit) }
+    val selecting = selection.isNotEmpty()
+    // Picked apps that a filter or search hides (or that can no longer be edited) leave the selection.
+    LaunchedEffect(selectable, selection, state.loaded) {
+        val stale = staleSelection(selection, selectable)
+        if (state.loaded && stale.isNotEmpty()) actions.onSelect(stale, false)
+    }
+    val scopeNeeded = remember(state.apps) { scopeCandidates(state.apps) }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            if (search.active) {
+            if (selecting) {
+                SelectionBar(
+                    state = state,
+                    selection = selection,
+                    allSelected = selection.containsAll(selectable),
+                    scrollBehavior = scrollBehavior,
+                    actions = actions,
+                    selectable = selectable,
+                )
+            } else if (search.active) {
                 AppsSearchBar(search.query, actions.onQueryChange) {
                     actions.onQueryChange("")
                     actions.onSearchChange(false)
@@ -109,6 +147,9 @@ internal fun AppsScreen(
             state = listState,
             contentPadding = listPadding(inner),
         ) {
+            if (canEdit && scopeNeeded.isNotEmpty()) {
+                item(key = "scope") { ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) } }
+            }
             if (!search.active) {
                 item(key = "intro") { Intro() }
                 item(key = "defaults") { DefaultsEntry(actions.onOpenDefaults) }
@@ -130,11 +171,82 @@ internal fun AppsScreen(
                     UserAppRow(
                         app = app,
                         canEdit = canEdit,
+                        selecting = selecting,
+                        selected = app.packageName in selection,
                         onToggle = { actions.onToggle(app.packageName, it) },
                         onOpen = { actions.onOpen(app.packageName) },
+                        onSelect = { actions.onSelect(listOf(app.packageName), it) },
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * The title bar while apps are picked: close, the count, select all, and a menu with the two batch
+ * switches (each only when it would change something).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(
+    state: AppsUi,
+    selection: Set<String>,
+    allSelected: Boolean,
+    scrollBehavior: TopAppBarScrollBehavior,
+    actions: AppsActions,
+    selectable: List<String>,
+) {
+    TabTopBar(
+        title = stringResource(R.string.apps_selected, selection.size),
+        scrollBehavior = scrollBehavior,
+        navigationIcon = {
+            IconButton(onClick = actions.onClearSelection) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        TextButton(onClick = { if (allSelected) actions.onClearSelection() else actions.onSelect(selectable, true) }) {
+            Text(stringResource(if (allSelected) R.string.apps_select_none else R.string.apps_select_all))
+        }
+        var open by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { open = true }) {
+                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.action_more))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                listOf(true to R.string.apps_protect_on, false to R.string.apps_protect_off).forEach { (on, label) ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        enabled = state.batchTargets(selection, on).isNotEmpty(),
+                        onClick = {
+                            open = false
+                            actions.onProtectSelected(selection.toList(), on)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One compact row above the list: protected apps still without LSPosed scope, and the one request for all. */
+@Composable
+private fun ScopeBanner(count: Int, onGrant: () -> Unit) {
+    SingleCard(Modifier.padding(bottom = Dimens.Small)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimens.RowMinHeight)
+                .padding(start = Dimens.Gutter, end = Dimens.Small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.apps_scope_needed_count, count, count),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onGrant) { Text(stringResource(R.string.apps_scope_grant)) }
         }
     }
 }
@@ -230,21 +342,59 @@ internal fun appSummary(app: UserAppUi): Pair<String, Color> {
         }
     }
     return when {
-        app.awaitingScope -> stringResource(R.string.apps_awaiting_scope) to MaterialTheme.colorScheme.tertiary
+        // Waiting for the answer to an open request, or for the user to ask (denied, expired).
+        app.awaitingScope -> stringResource(
+            if (app.requesting) R.string.apps_awaiting_scope else R.string.apps_scope_needed,
+        ) to MaterialTheme.colorScheme.tertiary
         app.protected -> stringResource(R.string.apps_protected) + separator + found to Color.Unspecified
         else -> found to Color.Unspecified
     }
 }
 
+/**
+ * One app. Tapping opens it, a long press selects it; while [selecting] the row is a checkbox row
+ * instead, and apps that cannot be switched (scan pending, no write access) cannot be selected.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun UserAppRow(app: UserAppUi, canEdit: Boolean, onToggle: (Boolean) -> Unit, onOpen: () -> Unit) {
+private fun UserAppRow(
+    app: UserAppUi,
+    canEdit: Boolean,
+    selecting: Boolean,
+    selected: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onOpen: () -> Unit,
+    onSelect: (Boolean) -> Unit,
+) {
     val (summary, tint) = appSummary(app)
-    val toggleDescription = stringResource(R.string.apps_protect_description, app.label)
+    val switchable = app.selectable(canEdit)
+    val haptics = LocalHapticFeedback.current
+    val description = stringResource(
+        if (selecting) R.string.apps_select_description else R.string.apps_protect_description,
+        app.label,
+    )
+    val behavior = if (selecting) {
+        Modifier.toggleable(value = selected, enabled = switchable, role = Role.Checkbox, onValueChange = onSelect)
+    } else {
+        Modifier.combinedClickable(
+            role = Role.Button,
+            onLongClick = if (switchable) {
+                {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSelect(true)
+                }
+            } else {
+                null
+            },
+            onClick = onOpen,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Dimens.TallRowMinHeight)
-            .clickable(role = Role.Button, onClick = onOpen)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .then(behavior)
             .padding(horizontal = Dimens.Gutter, vertical = Dimens.RowVertical),
         horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
         verticalAlignment = Alignment.CenterVertically,
@@ -258,12 +408,16 @@ private fun UserAppRow(app: UserAppUi, canEdit: Boolean, onToggle: (Boolean) -> 
                 color = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
             )
         }
-        Switch(
-            checked = app.protected,
-            onCheckedChange = onToggle,
-            enabled = canEdit && app.scan != ScanState.PENDING,
-            modifier = Modifier.semantics { contentDescription = toggleDescription },
-        )
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = null, enabled = switchable)
+        } else {
+            Switch(
+                checked = app.protected,
+                onCheckedChange = onToggle,
+                enabled = switchable,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
     }
 }
 

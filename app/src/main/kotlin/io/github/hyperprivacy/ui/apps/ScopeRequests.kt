@@ -67,8 +67,14 @@ internal class ScopeRequests(
     fun reconcile(candidates: Collection<String>) {
         if (!known) return
         candidates.filter { it in granted && it !in pending && ScopeDecisions.shouldRemove(protection(it)) }
-            .forEach(::remove)
+            .forEach { remove(it) }
     }
+
+    /** Compatibility shim: the batch surface of the broker's version, here one request per package. */
+    fun request(packages: Collection<String>) = packages.forEach { request(it) }
+
+    /** Compatibility shim, see [request]. */
+    fun remove(packages: Collection<String>) = packages.forEach { remove(it) }
 
     fun request(packageName: String) {
         val target = service() ?: return
