@@ -51,20 +51,18 @@ public object ScopeDecisions {
      * Decides from the state at the time the answer arrives, never from the state when the
      * request was made: protection may have been turned off and on again meanwhile.
      *
-     * @param approved whether LSPosed added the app to the scope.
+     * Only an answer for an app still waiting on it is reported ([current]); an approval counts as that
+     * whichever request it answers (see `ScopeBatch.Part.current`), so an app approved once is never
+     * reported twice, and an approval that adds nothing still waiting never reads as one.
+     *
      * @param protection the app's protection now.
-     * @param current whether this request is still the app's open one (not cancelled or superseded).
+     * @param current whether the app was still waiting for this answer (not removed, not already settled).
      * @param first whether this is the first answer to this request (a timeout counts as one).
      */
-    public fun onAnswer(approved: Boolean, protection: Protection, current: Boolean, first: Boolean): Answer = when {
+    public fun onAnswer(protection: Protection, current: Boolean, first: Boolean): Answer = when {
         protection == Protection.OFF -> Answer.REMOVE
 
-        !first -> Answer.IGNORE
-
-        current -> Answer.REPORT
-
-        // An approval of a superseded request also grants what the newer request asks for.
-        approved && protection == Protection.ON -> Answer.REPORT
+        first && current -> Answer.REPORT
 
         else -> Answer.IGNORE
     }

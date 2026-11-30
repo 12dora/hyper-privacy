@@ -7,9 +7,8 @@ import io.github.hyperprivacy.core.scope.ScopeDecisions
 import io.github.hyperprivacy.ui.ScopeBroker
 import io.github.hyperprivacy.ui.ScopeResult
 import io.github.libxposed.service.XposedService
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Per-app LSPosed scope for tracker protection: which apps the module is injected into, requests
@@ -20,7 +19,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
  * Requests go through the module-wide [ScopeBroker], which merges taps made close together (and the
  * catalog's requests) into one LSPosed notification and re-sends whatever is still waiting when more
  * is asked for, so no app is silently dropped. Each answered request gives one message, whatever
- * the number of apps in it.
+ * the number of apps in it, shown by the broker ([ScopeBroker.messages]) merged with the catalog's.
  *
  * The scope is derived state: whether protection is on lives only in the remote preferences, and
  * [protection] reads them (tri-state: an unreadable preference is [Protection.UNKNOWN] and never
@@ -35,10 +34,8 @@ internal class ScopeRequests(
     private val protection: (String) -> Protection,
     onChange: () -> Unit,
 ) {
-    private val results = Channel<ScopeResult>(Channel.BUFFERED)
-
-    /** One-shot request outcomes. */
-    val messages: Flow<ScopeResult> = results.receiveAsFlow()
+    /** Never emits: outcomes are merged and shown from [ScopeBroker.messages]. Kept for the Apps model. */
+    val messages: Flow<ScopeResult> = emptyFlow()
 
     /** Packages in the module scope as last read successfully; empty until then. */
     var granted: Set<String> = emptySet()
@@ -57,11 +54,15 @@ internal class ScopeRequests(
      */
     val requesting: Set<String> get() = broker.requesting(ScopeBroker.Client.TRACKER)
 
-    /** Re-reads the scope; a failed read keeps the previous answer. */
+    /**
+     * Re-reads the scope; a failed read keeps the previous answer. Apps found in it (e.g. added in
+     * the LSPosed manager) are no longer asked for: not re-sent, and no answer reported for them.
+     */
     fun check() {
         val read = service()?.let { runCatching { it.scope.toSet() }.getOrNull() } ?: return
         granted = read
         known = true
+        broker.remove(ScopeBroker.Client.TRACKER, read)
     }
 
     /**
@@ -92,12 +93,9 @@ internal class ScopeRequests(
         if (runCatching { target.removeScope(users) }.isSuccess) granted = granted - users.toSet()
     }
 
-    /** One answered request: each app decided on its own, one message for all of them. */
-    private fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult) {
-        if (result == ScopeResult.NO_RESPONSE) {
-            if (first && part.current.isNotEmpty()) results.trySend(result)
-            return
-        }
+    /** One answered request: each app decided on its own; returns the one message for all of them. */
+    private fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult): ScopeResult? {
+        if (result == ScopeResult.NO_RESPONSE) return result.takeIf { first && part.current.isNotEmpty() }
         check()
         // LSPosed's own answer wins over a scope read that may predate it.
         granted = granted + part.approved
@@ -106,7 +104,7 @@ internal class ScopeRequests(
         var approvedReported = false
         for (pkg in part.packages) {
             val approved = pkg in part.approved
-            when (ScopeDecisions.onAnswer(approved, protection(pkg), pkg in part.current, first)) {
+            when (ScopeDecisions.onAnswer(protection(pkg), pkg in part.current, first)) {
                 ScopeDecisions.Answer.REMOVE -> if (pkg in granted) stale += pkg
 
                 ScopeDecisions.Answer.REPORT -> {
@@ -118,7 +116,7 @@ internal class ScopeRequests(
             }
         }
         if (stale.isNotEmpty()) remove(stale)
-        if (report) results.trySend(reportOf(result, approvedReported))
+        return if (report) reportOf(result, approvedReported) else null
     }
 
     private fun reportOf(result: ScopeResult, approvedReported: Boolean): ScopeResult = when {
