@@ -69,10 +69,7 @@ internal class StatusStore(context: Context) {
      * Whether an app build removed a METHOD rule's target, per build. Not in [allPrefs]: a cached
      * scan changes no report, so it must not trigger UI rebuilds.
      */
-    val targetScans = TargetScans(
-        context.getSharedPreferences(TargetScans.FILE_NAME, Context.MODE_PRIVATE),
-        packageManager,
-    )
+    val targetScans = TargetScans.create(context)
 
     private val allPrefs: List<SharedPreferences> get() = listOf(prefs, sinks.prefs, observed.prefs, meta.prefs)
 

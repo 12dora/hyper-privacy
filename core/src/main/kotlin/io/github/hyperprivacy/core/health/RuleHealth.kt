@@ -25,9 +25,9 @@ import java.util.concurrent.TimeUnit
  *   which app version last.
  * @property sinksEverActive sinks of this package that were ACTIVE at least once on this device.
  * @property targetRemoved the installed version provably no longer ships the target: for a METHOD
- *   rule, a complete scan of the package's APKs found no type in the Java package of the hooked
- *   class (see [TargetPresence]). `false` when unknown; callers check it only for would-be
- *   [Health.BROKEN] results.
+ *   rule, a complete scan of the package's APKs and shared libraries found no type in the Java
+ *   package of the hooked class (see [TargetPresence]). `false` when unknown; callers check it
+ *   only for would-be [Health.BROKEN] and [Health.NEEDS_REVIEW] results.
  */
 public data class HealthSignals(
     val installed: Boolean,
@@ -75,17 +75,18 @@ public object RuleHealth {
     /**
      * First match wins:
      * 1. [Health.NOT_INSTALLED];
-     * 2. [Health.BROKEN]: the target is missing this boot (the rule reported MISSED, or for
-     *    DOMAIN/URL every relevant sink reported this boot is MISSED), it was active here before
-     *    (see [wasActive]), and the vendor did not remove it ([HealthSignals.targetRemoved] is false:
-     *    the target was renamed, moved or reshaped, so the rule needs fixing);
-     * 3. [Health.NOT_APPLICABLE]: the target is missing this boot and either never was active here
-     *    or was removed from the installed version (nothing left to block);
-     * 4. [Health.NEEDS_REVIEW]: the installed version and the [reviewReference] are known and differ,
+     * 2. [Health.NOT_APPLICABLE]: the vendor removed the target from the installed version
+     *    ([HealthSignals.targetRemoved]) and the rule did not report ACTIVE this boot (a live
+     *    ACTIVE report always wins over the scan); nothing is left to block, after a reboot too;
+     * 3. [Health.BROKEN]: the target is missing this boot (the rule reported MISSED, or for
+     *    DOMAIN/URL every relevant sink reported this boot is MISSED) and it was active here
+     *    before (see [wasActive]): it was renamed, moved or reshaped, so the rule needs fixing;
+     * 4. [Health.NOT_APPLICABLE]: the target is missing this boot and never was active here;
+     * 5. [Health.NEEDS_REVIEW]: the installed version and the [reviewReference] are known and differ,
      *    and the rule has not been ACTIVE with the installed version here (see [versionChanged]);
-     * 5. [Health.NOT_RUN]: nothing from this package since boot;
-     * 6. [Health.IDLE]: see [isIdle]; never when [idleApplies] is false ([Rule.preventive] rules);
-     * 7. [Health.OK].
+     * 6. [Health.NOT_RUN]: nothing from this package since boot;
+     * 7. [Health.IDLE]: see [isIdle]; never when [idleApplies] is false ([Rule.preventive] rules);
+     * 8. [Health.OK].
      */
     public fun evaluate(
         kind: RuleKind,
@@ -97,7 +98,8 @@ public object RuleHealth {
         val missing = ruleState == HookState.MISSED || allSinksMissed(kind, signals.sinkStates)
         return when {
             !signals.installed -> Health.NOT_INSTALLED
-            missing && wasActive(kind, signals) && !signals.targetRemoved -> Health.BROKEN
+            signals.targetRemoved && ruleState != HookState.ACTIVE -> Health.NOT_APPLICABLE
+            missing && wasActive(kind, signals) -> Health.BROKEN
             missing -> Health.NOT_APPLICABLE
             versionChanged(signals) -> Health.NEEDS_REVIEW
             ruleState == null && !isThisBoot(signals.lastProcessSeenAt, clock) -> Health.NOT_RUN

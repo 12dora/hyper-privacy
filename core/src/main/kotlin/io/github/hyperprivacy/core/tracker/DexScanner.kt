@@ -80,10 +80,12 @@ public object DexScanner {
         scanApksDetailed(apks, matcher).ids
 
     /**
-     * What [scanApksDetailed] found: the matched [ids], and whether the scan was [complete]: at
-     * least one dex entry exists, and every APK, every dex entry and every section was read to its
-     * end without reaching a bound or malformed data. Only a complete scan can prove that a
-     * prefix is absent; an incomplete one may have missed it.
+     * What [scanApksDetailed] found: the matched [ids], and whether the scan was [complete]: the
+     * base APK has a dex entry, and every APK, every dex entry and every section was read to its
+     * end without reaching a bound or malformed data (a skipped type index or string offset, a
+     * section without types). Only a complete scan can prove that a prefix is absent; an
+     * incomplete one may have missed it. A dex-stripped base (code only in an oat/vdex file) is
+     * never complete.
      */
     public data class ApkScan(val ids: Set<String>, val complete: Boolean)
 
@@ -94,22 +96,27 @@ public object DexScanner {
         val tally = Tally()
         apks.forEachIndexed { index, apk ->
             try {
-                scanApk(apk, matcher, found, tally)
+                val dexEntries = scanApk(apk, matcher, found, tally)
+                // A split may carry only resources; the base without dex has its code elsewhere.
+                if (index == 0 && dexEntries == 0) tally.complete = false
             } catch (e: IOException) {
                 if (index == 0) throw e
                 tally.complete = false
             }
         }
         val ids = matcher.ids.filterIndexedTo(sortedSetOf()) { i, _ -> found[i] }
-        return ApkScan(ids, complete = tally.complete && tally.dexEntries > 0)
+        return ApkScan(ids, complete = tally.complete)
     }
 
-    /** Dex entries seen across the APKs of one scan, and whether all of them were read in full. */
-    private class Tally(var dexEntries: Int = 0, var complete: Boolean = true)
+    /** Whether every dex entry of one scan was read in full. */
+    private class Tally(var complete: Boolean = true)
 
-    /** Scans every dex entry of [apk]; throws [IOException] when the APK does not count as read. */
+    /**
+     * Scans every dex entry of [apk] and returns how many there are; throws [IOException] when the
+     * APK does not count as read.
+     */
     @Suppress("TooGenericExceptionCaught")
-    private fun scanApk(apk: File, matcher: CodePrefixMatcher, found: BooleanArray, tally: Tally) {
+    private fun scanApk(apk: File, matcher: CodePrefixMatcher, found: BooleanArray, tally: Tally): Int {
         val zip = unchecked("Cannot open $apk") { ZipFile(apk) }
         zip.use {
             val dexEntries = unchecked("Cannot list $apk") {
@@ -118,8 +125,7 @@ public object DexScanner {
                     .sortedBy { it.name }
                     .toList()
             }
-            if (dexEntries.isEmpty()) return
-            tally.dexEntries += dexEntries.size
+            if (dexEntries.isEmpty()) return 0
             val budget = Budget(MAX_APK_BYTES)
             var read = 0
             var failure: Exception? = null
@@ -140,6 +146,7 @@ public object DexScanner {
                 }
             }
             if (read == 0) throw IOException("No readable dex in $apk", failure)
+            return dexEntries.size
         }
     }
 
@@ -184,6 +191,9 @@ public object DexScanner {
         /** A bound cut the container or one of its sections short. */
         private var clipped = false
 
+        /** A type was skipped (bad index or string offset) or a section had no types. */
+        private var skipped = false
+
         /**
          * Walks the entry; true when every section was read in full (no bound reached, nothing
          * malformed, every type descriptor read), so a type that was not found is not there.
@@ -200,8 +210,12 @@ public object DexScanner {
                 more = section != null && tables && !section.last
                 if (section != null) start = section.end
             }
-            return pending.drainBefore(containerEnd) && whole && !clipped
+            val drained = pending.drainBefore(containerEnd)
+            return drained && whole && isWhole()
         }
+
+        /** No bound cut the entry short and every type descriptor was queued and read. */
+        private fun isWhole(): Boolean = !clipped && !skipped && !pending.dropped
 
         /** Header of the section at [start] (the current position), or `null` when it is unusable. */
         private fun readHeader(start: Long): Section? {
@@ -247,20 +261,31 @@ public object DexScanner {
             val maxIds = (section.end - reader.position) / INT_BYTES
             if (section.stringCount > minOf(MAX_STRINGS.toLong(), maxIds)) return false
             if (section.typeCount > minOf(MAX_TYPES.toLong(), maxIds)) return false
-            if (section.typeCount == 0L) return true
+            if (section.typeCount == 0L) {
+                // Nothing proves the rest of the section was there; real code always has types.
+                skipped = true
+                return true
+            }
             val stringCount = section.stringCount.toInt()
             val typeCount = section.typeCount.toInt()
             if (!fits(section.stringOff, stringCount, section) || !fits(section.typeOff, typeCount, section)) {
                 return false
             }
             val (strings, types) = readIdTables(section, stringCount, typeCount) ?: return false
-            val offsets = LongArray(typeCount)
+            return queueDescriptors(strings, types)
+        }
+
+        /**
+         * Queues the descriptor offset of each type in [types] (indexes into [strings]); an index
+         * or offset that cannot be read marks the entry as [skipped]. False when over [MAX_PENDING].
+         */
+        private fun queueDescriptors(strings: IntArray, types: IntArray): Boolean {
+            val offsets = LongArray(types.size)
             var n = 0
             for (index in types) {
                 // Unsigned: a negative int is an index >= 2^31, never valid.
-                if (index !in 0 until stringCount) continue
-                val offset = strings[index].toLong() and UINT
-                if (offset >= reader.position && offset < containerEnd) offsets[n++] = offset
+                val offset = if (index in strings.indices) strings[index].toLong() and UINT else -1L
+                if (offset >= reader.position && offset < containerEnd) offsets[n++] = offset else skipped = true
             }
             return pending.add(offsets, n)
         }
@@ -306,6 +331,10 @@ public object DexScanner {
         private var next = 0
         private val buffer = ByteArray(MAX_DESCRIPTOR)
 
+        /** A descriptor was passed over (it overlaps one read before) and never read. */
+        var dropped = false
+            private set
+
         /** Merges the first [count] of [added] in; false (nothing added) when over [MAX_PENDING]. */
         fun add(added: LongArray, count: Int): Boolean {
             if (count == 0) return true
@@ -329,7 +358,10 @@ public object DexScanner {
         fun drainBefore(limit: Long): Boolean {
             while (next < offsets.size && offsets[next] < limit) {
                 val offset = offsets[next++]
-                if (offset < reader.position) continue
+                if (offset < reader.position) {
+                    dropped = true
+                    continue
+                }
                 if (!reader.skipTo(offset)) return false
                 val length = reader.readDescriptor(buffer) ?: return false
                 val owner = matcher.matchDescriptor(buffer, 0, length)
