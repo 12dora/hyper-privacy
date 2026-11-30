@@ -51,9 +51,6 @@ internal interface ConflictModel {
 internal interface AppsModel {
     val state: StateFlow<AppsUi>
 
-    /** One-shot scope request outcomes of per-app protection. */
-    val messages: Flow<ScopeResult>
-
     /** Lists and scans apps the first time an Apps page is shown; later calls do nothing. */
     fun start()
 
