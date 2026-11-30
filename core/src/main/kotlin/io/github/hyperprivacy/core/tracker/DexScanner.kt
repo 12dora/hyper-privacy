@@ -27,7 +27,7 @@ import java.util.zip.ZipFile
  * section size, the type count by 65 536 per section, and pending offsets across sections by
  * [MAX_PENDING]. Reaching a bound, or a malformed, truncated or unsupported dex, ends that entry
  * with what was found before the problem (possibly nothing); packed apps that encrypt their dex
- * show no SDKs.
+ * show no SDKs. [scanApksDetailed] tells whether any of that happened.
  */
 public object DexScanner {
     /** Upper bound on `string_ids_size` we accept (8 MiB of offsets); larger sections are skipped. */
@@ -76,22 +76,40 @@ public object DexScanner {
      * [IOException] even when splits were read, since the result would hide the base code. An
      * unreadable split is skipped. Never throws anything but [IOException] for bad input.
      */
-    public fun scanApks(apks: List<File>, matcher: CodePrefixMatcher = Trackers.matcher): Set<String> {
+    public fun scanApks(apks: List<File>, matcher: CodePrefixMatcher = Trackers.matcher): Set<String> =
+        scanApksDetailed(apks, matcher).ids
+
+    /**
+     * What [scanApksDetailed] found: the matched [ids], and whether the scan was [complete]: at
+     * least one dex entry exists, and every APK, every dex entry and every section was read to its
+     * end without reaching a bound or malformed data. Only a complete scan can prove that a
+     * prefix is absent; an incomplete one may have missed it.
+     */
+    public data class ApkScan(val ids: Set<String>, val complete: Boolean)
+
+    /** As [scanApks], also telling whether the scan was [ApkScan.complete]. Same exceptions. */
+    public fun scanApksDetailed(apks: List<File>, matcher: CodePrefixMatcher = Trackers.matcher): ApkScan {
         if (apks.isEmpty()) throw IOException("No APK to scan")
         val found = BooleanArray(matcher.ids.size)
+        val tally = Tally()
         apks.forEachIndexed { index, apk ->
             try {
-                scanApk(apk, matcher, found)
+                scanApk(apk, matcher, found, tally)
             } catch (e: IOException) {
                 if (index == 0) throw e
+                tally.complete = false
             }
         }
-        return matcher.ids.filterIndexedTo(sortedSetOf()) { i, _ -> found[i] }
+        val ids = matcher.ids.filterIndexedTo(sortedSetOf()) { i, _ -> found[i] }
+        return ApkScan(ids, complete = tally.complete && tally.dexEntries > 0)
     }
+
+    /** Dex entries seen across the APKs of one scan, and whether all of them were read in full. */
+    private class Tally(var dexEntries: Int = 0, var complete: Boolean = true)
 
     /** Scans every dex entry of [apk]; throws [IOException] when the APK does not count as read. */
     @Suppress("TooGenericExceptionCaught")
-    private fun scanApk(apk: File, matcher: CodePrefixMatcher, found: BooleanArray) {
+    private fun scanApk(apk: File, matcher: CodePrefixMatcher, found: BooleanArray, tally: Tally) {
         val zip = unchecked("Cannot open $apk") { ZipFile(apk) }
         zip.use {
             val dexEntries = unchecked("Cannot list $apk") {
@@ -101,18 +119,24 @@ public object DexScanner {
                     .toList()
             }
             if (dexEntries.isEmpty()) return
+            tally.dexEntries += dexEntries.size
             val budget = Budget(MAX_APK_BYTES)
             var read = 0
             var failure: Exception? = null
             for (entry in dexEntries) {
                 // The APK budget is spent: later entries could only be opened, not read.
-                if (budget.remaining <= 0) break
+                if (budget.remaining <= 0) {
+                    tally.complete = false
+                    break
+                }
                 // Any failure (a corrupt deflate stream, a bad entry) loses only this entry.
                 try {
-                    zip.getInputStream(entry).use { scanDex(it, matcher, found, budget) }
+                    val whole = zip.getInputStream(entry).use { scanDex(it, matcher, found, budget) }
+                    if (!whole) tally.complete = false
                     read++
                 } catch (e: Exception) {
                     failure = e
+                    tally.complete = false
                 }
             }
             if (read == 0) throw IOException("No readable dex in $apk", failure)
@@ -140,10 +164,16 @@ public object DexScanner {
         scanDex(input, matcher, found, Budget(MAX_ENTRY_BYTES))
     }
 
-    private fun scanDex(input: InputStream, matcher: CodePrefixMatcher, found: BooleanArray, apkBudget: Budget) {
+    /** As the public [scanDex]; true when the entry was read to its end (see [Walk.run]). */
+    private fun scanDex(
+        input: InputStream,
+        matcher: CodePrefixMatcher,
+        found: BooleanArray,
+        apkBudget: Budget,
+    ): Boolean {
         val limited = LimitedInputStream(input, minOf(MAX_ENTRY_BYTES, apkBudget.remaining), apkBudget)
         val walk = Walk(Reader(BufferedInputStream(limited, BUFFER)), matcher, found)
-        walk.run()
+        return walk.run()
     }
 
     /** One forward pass over a dex entry: section headers, id tables and descriptors in file order. */
@@ -151,16 +181,26 @@ public object DexScanner {
         private val pending = Pending(reader, matcher, found)
         private var containerEnd = Long.MAX_VALUE
 
-        fun run() {
+        /** A bound cut the container or one of its sections short. */
+        private var clipped = false
+
+        /**
+         * Walks the entry; true when every section was read in full (no bound reached, nothing
+         * malformed, every type descriptor read), so a type that was not found is not there.
+         */
+        fun run(): Boolean {
             var start = 0L
             var more = true
+            var whole = true
             while (more && start < containerEnd) {
-                if (!pending.drainBefore(start) || !reader.skipTo(start)) return
+                if (!pending.drainBefore(start) || !reader.skipTo(start)) return false
                 val section = readHeader(start)
-                more = section != null && readTables(section) && !section.last
+                val tables = section != null && readTables(section)
+                if (!tables) whole = false
+                more = section != null && tables && !section.last
                 if (section != null) start = section.end
             }
-            pending.drainBefore(containerEnd)
+            return pending.drainBefore(containerEnd) && whole && !clipped
         }
 
         /** Header of the section at [start] (the current position), or `null` when it is unusable. */
@@ -176,7 +216,9 @@ public object DexScanner {
                 // A classic dex is a container of one section; it ends where its only section does.
                 val size = if (container) containerSize else minOf(fileSize, MAX_SECTION_BYTES)
                 containerEnd = minOf(size, MAX_ENTRY_BYTES)
+                if (size > MAX_ENTRY_BYTES) clipped = true
             }
+            if (fileSize > MAX_SECTION_BYTES || start + fileSize > containerEnd) clipped = true
             val end = minOf(start + minOf(fileSize, MAX_SECTION_BYTES), containerEnd)
             if (end <= reader.position) return null
             return Section(

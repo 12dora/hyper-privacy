@@ -3,6 +3,7 @@ package io.github.hyperprivacy.ui
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import io.github.hyperprivacy.core.health.Health
+import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.core.scope.DeviceCoverage
 import io.github.hyperprivacy.core.status.DisplayStatus
@@ -11,16 +12,22 @@ import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** An installed target app. */
+/** An installed target app, or system_server ([Catalog.SYSTEM_SCOPE]). */
 internal data class AppLabel(val packageName: String, val label: String)
 
-/** Target apps that are installed on this device, with their display names. */
+/**
+ * Target apps that are installed on this device, with their display names. [systemLabel] names
+ * system_server ([Catalog.SYSTEM_SCOPE]), which is always present but is not an app.
+ */
 internal class InstalledApps private constructor(
     private val pm: PackageManager,
     private val languageTag: String,
     val ordered: List<AppLabel>,
+    val systemLabel: String,
 ) {
-    private val labels = ConcurrentHashMap<String, String>(ordered.associate { it.packageName to it.label })
+    private val labels = ConcurrentHashMap<String, String>(
+        ordered.associate { it.packageName to it.label } + (Catalog.SYSTEM_SCOPE to systemLabel),
+    )
 
     /** Installed catalog packages; compared across loads to notice installs and removals. */
     val packages: Set<String> = ordered.mapTo(HashSet()) { it.packageName }
@@ -50,14 +57,16 @@ internal class InstalledApps private constructor(
             pm.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0)).loadLabel(pm).toString()
         }.getOrNull()
 
-        fun load(pm: PackageManager, packages: Set<String>): InstalledApps {
+        /** Labels of the installed [packages]; [systemLabel] is the localised name of system_server. */
+        fun load(pm: PackageManager, packages: Set<String>, systemLabel: String): InstalledApps {
             val locale = Locale.getDefault()
             val tag = locale.toLanguageTag()
             val installed = packages.mapNotNull { pkg ->
                 systemLabel(pm, pkg)?.let { AppLabel(pkg, AppNames.display(pkg, it, tag)) }
             }
             val collator = Collator.getInstance(locale)
-            return InstalledApps(pm, tag, installed.sortedWith { a, b -> collator.compare(a.label, b.label) })
+            val ordered = installed.sortedWith { a, b -> collator.compare(a.label, b.label) }
+            return InstalledApps(pm, tag, ordered, systemLabel)
         }
     }
 }
@@ -68,6 +77,17 @@ internal class RuleSnapshot(val rules: List<RuleItem>, val apps: List<AppSummary
     val enabledCount: Int = rules.count { it.enabled }
     val totalHits: Long = rules.sumOf { it.hits }
     val anyReported: Boolean = rules.any { it.status != DisplayStatus.NOT_RUN }
+}
+
+/**
+ * [rule]'s targets present on this device: system_server first (as [systemLabel]) when the rule
+ * runs there, then its installed apps in [installed] order. system_server is always present, so
+ * its health counts like any app's rather than reading as not installed.
+ */
+internal fun targetApps(rule: Rule, installed: List<AppLabel>, systemLabel: String): List<AppLabel> {
+    val apps = installed.filter { it.packageName in rule.packages && it.packageName != Catalog.SYSTEM_SCOPE }
+    if (Catalog.SYSTEM_SCOPE !in rule.packages) return apps
+    return listOf(AppLabel(Catalog.SYSTEM_SCOPE, systemLabel)) + apps
 }
 
 /**
@@ -87,7 +107,7 @@ internal class RuleCatalogView(
 
     val visibleRules: List<Rule> = DeviceCoverage.applicableRules(rules, apps.packages)
     private val packagesByRule: Map<String, List<AppLabel>> = visibleRules.associate { rule ->
-        rule.id to apps.ordered.filter { it.packageName in rule.packages }
+        rule.id to targetApps(rule, apps.ordered, apps.systemLabel)
     }
     private val healthCache = HashMap<String, CachedHealth>()
 

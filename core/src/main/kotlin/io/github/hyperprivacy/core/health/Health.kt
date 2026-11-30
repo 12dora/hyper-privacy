@@ -8,13 +8,15 @@ package io.github.hyperprivacy.core.health
 public enum class Health {
     /**
      * The enforcement point was not found in a process that ran this boot, although the rule was
-     * active in this package on this device before: the vendor changed the interface.
+     * active in this package on this device before and its code is still shipped: the vendor
+     * changed the interface.
      */
     BROKEN,
 
     /**
      * The app version differs from the reference (the surveyed baseline on the surveyed device,
-     * else the version the rule was last active with here); the rule may need re-checking.
+     * else the version the rule was last active with here) and the rule has not been active with
+     * this version here yet; the rule may need re-checking.
      */
     NEEDS_REVIEW,
 
@@ -28,8 +30,9 @@ public enum class Health {
     NOT_RUN,
 
     /**
-     * The target class or sink does not exist in this package on this device and never did: this
-     * app (or this model's build of it) does not ship what the rule targets. Never needs attention.
+     * The target class or sink does not exist in this package on this device: this app (or this
+     * model's build of it) never shipped what the rule targets, or the installed version removed
+     * it (see [HealthSignals.targetRemoved]). Never needs attention.
      */
     NOT_APPLICABLE,
 
