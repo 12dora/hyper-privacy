@@ -54,7 +54,7 @@ private class DemoUserApp(
 /**
  * The sample data of demo mode, built from the real rule catalog and tracker database so every
  * screen shows realistic content: about a hundred rules for a set of installed system apps, a few
- * hits, one rule to review, three protected user apps with detected SDKs and suspected ad
+ * hits, one stopped and one pending rule, three protected user apps with detected SDKs and suspected ad
  * components, and three overlapping modules.
  */
 internal class DemoData(private val language: String) {
@@ -63,12 +63,20 @@ internal class DemoData(private val language: String) {
     private val sample = sampleState()
 
     fun state(switches: DemoSwitches): UiState {
-        var reviewed = false
+        var pendingShown = false
+        var brokenShown = false
         val items = rules.mapIndexed { index, rule ->
             val enabled = switches.rules[rule.id] ?: rule.defaultOn
-            val review = enabled && !reviewed && index >= REVIEW_FROM
-            if (review) reviewed = true
-            item(rule, index, enabled, review)
+            val broken = enabled && !brokenShown && index >= BROKEN_FROM
+            if (broken) brokenShown = true
+            val pending = enabled && !broken && !pendingShown && index >= PENDING_FROM
+            if (pending) pendingShown = true
+            val flagged = when {
+                broken -> Health.BROKEN
+                pending -> Health.NEEDS_REVIEW
+                else -> null
+            }
+            item(rule, index, enabled, flagged)
         }
         val users = apps(switches)
         return UiState(
@@ -102,11 +110,11 @@ internal class DemoData(private val language: String) {
         appListHidingOn = switches.selfHidden,
     )
 
-    private fun item(rule: Rule, index: Int, enabled: Boolean, review: Boolean): RuleItem {
+    private fun item(rule: Rule, index: Int, enabled: Boolean, flagged: Health?): RuleItem {
         val hits = if (enabled && index % HIT_EVERY == 0) HIT_BASE + index * HIT_STEP % HIT_SPREAD else 0L
         val status = if (enabled) DisplayStatus.ACTIVE else DisplayStatus.NOT_RUN
         val health = when {
-            review -> Health.NEEDS_REVIEW
+            flagged != null -> flagged
             enabled -> Health.OK
             else -> Health.NOT_RUN
         }
@@ -181,8 +189,11 @@ internal class DemoData(private val language: String) {
         Trackers.all.filter { it.category == category }.take(count)
 
     private companion object {
-        /** The rule marked "to review" is the first enabled one from this position on. */
-        const val REVIEW_FROM = 5
+        /** The rule shown as stopped working is the first enabled one from this position on. */
+        const val BROKEN_FROM = 3
+
+        /** The rule shown as pending a check (app updated, not yet run) likewise, from this position on. */
+        const val PENDING_FROM = 5
         const val HIT_EVERY = 7
         const val HIT_BASE = 3L
         const val HIT_STEP = 41L

@@ -63,7 +63,7 @@ internal fun Health.labelRes(): Int = when (this) {
     Health.NOT_INSTALLED -> R.string.health_not_installed
 }
 
-/** One-sentence explanation for the states that need attention; `null` for the others. */
+/** One-sentence explanation for the states shown with a note; `null` for the others. */
 @StringRes
 internal fun Health.descriptionRes(): Int? = when (this) {
     Health.BROKEN -> R.string.health_broken_desc
@@ -72,10 +72,13 @@ internal fun Health.descriptionRes(): Int? = when (this) {
     else -> null
 }
 
-/** Error red only for a rule that stopped working; the softer states use the tertiary accent. */
+/**
+ * Error red only for a rule that stopped working; the states to act on use the tertiary accent, and
+ * the self-clearing pending check stays neutral.
+ */
 @Composable
-internal fun Health.tint(): Color = if (this == Health.BROKEN) {
-    MaterialTheme.colorScheme.error
-} else {
-    MaterialTheme.colorScheme.tertiary
+internal fun Health.tint(): Color = when (this) {
+    Health.BROKEN -> MaterialTheme.colorScheme.error
+    Health.NEEDS_REVIEW -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.tertiary
 }
