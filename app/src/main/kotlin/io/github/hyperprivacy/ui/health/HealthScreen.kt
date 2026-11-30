@@ -48,7 +48,7 @@ import io.github.hyperprivacy.ui.components.listPadding
 
 private const val MAX_APP_NAMES = 2
 private const val MAX_SUSPECTED = 50
-private val ISSUE_ORDER = listOf(Health.BROKEN, Health.NEEDS_REVIEW, Health.IDLE)
+private val ISSUE_ORDER = listOf(Health.BROKEN, Health.IDLE, Health.NEEDS_REVIEW)
 
 /**
  * Rules that stopped working or may be stale, worst first, plus reporting endpoints no rule covers.
