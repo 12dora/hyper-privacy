@@ -99,8 +99,7 @@ public object RuleHealth {
         return when {
             !signals.installed -> Health.NOT_INSTALLED
             signals.targetRemoved && ruleState != HookState.ACTIVE -> Health.NOT_APPLICABLE
-            missing && wasActive(kind, signals) -> Health.BROKEN
-            missing -> Health.NOT_APPLICABLE
+            missing -> if (wasActive(kind, signals)) Health.BROKEN else Health.NOT_APPLICABLE
             versionChanged(signals) -> Health.NEEDS_REVIEW
             ruleState == null && !isThisBoot(signals.lastProcessSeenAt, clock) -> Health.NOT_RUN
             idleApplies && ruleState == HookState.ACTIVE && isIdle(kind, signals, clock) -> Health.IDLE
