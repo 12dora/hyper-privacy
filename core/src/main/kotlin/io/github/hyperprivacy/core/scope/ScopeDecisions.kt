@@ -61,9 +61,7 @@ public object ScopeDecisions {
      */
     public fun onAnswer(protection: Protection, current: Boolean, first: Boolean): Answer = when {
         protection == Protection.OFF -> Answer.REMOVE
-
         first && current -> Answer.REPORT
-
         else -> Answer.IGNORE
     }
 }

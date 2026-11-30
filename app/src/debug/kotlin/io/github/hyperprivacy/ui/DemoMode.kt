@@ -84,7 +84,6 @@ internal class DemoModel(paused: Boolean) :
 
     override val trackers: AppsModel = object : AppsModel {
         override val state: StateFlow<AppsUi> = mutableApps.asStateFlow()
-        override val messages: Flow<ScopeResult> = emptyFlow()
 
         override fun start() = Unit
 

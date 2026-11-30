@@ -21,7 +21,6 @@ import io.github.hyperprivacy.trackers.UserApp
 import io.github.hyperprivacy.ui.AppsModel
 import io.github.hyperprivacy.ui.PendingWrites
 import io.github.hyperprivacy.ui.ScopeBroker
-import io.github.hyperprivacy.ui.ScopeResult
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,9 +86,6 @@ internal class TrackerController(
 
     /** Apps left visible to restricted apps; published with the rest of the Apps state. */
     override val allowlist = AllowlistStore(scope, worker, prefs) { publish() }
-
-    /** One-shot scope request outcomes, shown on the Apps pages. */
-    override val messages: Flow<ScopeResult> get() = scopes.messages
 
     /** A scan result for one app build. */
     private class Scan(val key: ScanKey, val result: AppScan)

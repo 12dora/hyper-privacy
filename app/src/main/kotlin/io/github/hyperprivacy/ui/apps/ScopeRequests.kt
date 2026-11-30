@@ -7,8 +7,6 @@ import io.github.hyperprivacy.core.scope.ScopeDecisions
 import io.github.hyperprivacy.ui.ScopeBroker
 import io.github.hyperprivacy.ui.ScopeResult
 import io.github.libxposed.service.XposedService
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Per-app LSPosed scope for tracker protection: which apps the module is injected into, requests
@@ -34,8 +32,6 @@ internal class ScopeRequests(
     private val protection: (String) -> Protection,
     onChange: () -> Unit,
 ) {
-    /** Never emits: outcomes are merged and shown from [ScopeBroker.messages]. Kept for the Apps model. */
-    val messages: Flow<ScopeResult> = emptyFlow()
 
     /** Packages in the module scope as last read successfully; empty until then. */
     var granted: Set<String> = emptySet()

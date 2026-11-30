@@ -157,12 +157,13 @@ internal class ScopeBroker(
  * failure or a timeout is for the whole request.
  */
 internal fun mergeScopeResults(reports: Collection<ScopeResult>): ScopeResult? =
-    reports.minByOrNull { result ->
-        when (result) {
-            ScopeResult.APPROVED_REBOOT -> 0
-            ScopeResult.APPROVED -> 1
-            ScopeResult.UNSUPPORTED -> 2
-            ScopeResult.DENIED -> 3
-            ScopeResult.NO_RESPONSE -> 4
-        }
-    }
+    reports.minByOrNull(RESULT_PRIORITY::indexOf)
+
+/** [mergeScopeResults] order, most important first. */
+private val RESULT_PRIORITY = listOf(
+    ScopeResult.APPROVED_REBOOT,
+    ScopeResult.APPROVED,
+    ScopeResult.UNSUPPORTED,
+    ScopeResult.DENIED,
+    ScopeResult.NO_RESPONSE,
+)
