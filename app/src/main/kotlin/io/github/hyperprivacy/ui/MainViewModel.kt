@@ -64,11 +64,19 @@ internal class MainViewModel(application: Application) :
     private var settled = false
     private var observed: List<ObservedEndpointUi> = emptyList()
 
+    /** The one sender of LSPosed scope requests, shared by the catalog and tracker protection. */
+    private val scopeBroker = ScopeBroker(
+        scope = viewModelScope,
+        worker = worker,
+        service = { boundService },
+    )
+
     /** Installed apps and LSPosed scope: refreshed on resume, scope requested on a user tap. */
     override val device = ScopeSync(
         scope = viewModelScope,
         worker = worker,
         rebootFlag = RebootFlag(application),
+        broker = scopeBroker,
         service = { boundService },
         installed = { backend?.view?.apps?.packages },
         refreshApps = { backend?.refreshApps() },
@@ -83,6 +91,7 @@ internal class MainViewModel(application: Application) :
         prefs = { remotePrefs.get() },
         status = { backend?.store },
         service = { boundService },
+        scopeBroker = scopeBroker,
     )
 
     /** The global pause switch. */
