@@ -2,6 +2,9 @@ package io.github.hyperprivacy.ui.components
 
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -70,6 +73,17 @@ internal fun Health.descriptionRes(): Int? = when (this) {
     Health.NEEDS_REVIEW -> R.string.health_review_desc
     Health.IDLE -> R.string.health_idle_desc
     else -> null
+}
+
+/** Leading badge of a health note: a warning, red when broken; the passive pending check gets a neutral info mark. */
+@Composable
+internal fun HealthBadge(health: Health) {
+    val colors = MaterialTheme.colorScheme
+    when (health) {
+        Health.BROKEN -> IconBadge(Icons.Outlined.Warning, colors.errorContainer, colors.onErrorContainer)
+        Health.NEEDS_REVIEW -> IconBadge(Icons.Outlined.Info, colors.surfaceVariant, colors.onSurfaceVariant)
+        else -> IconBadge(Icons.Outlined.Warning, colors.tertiaryContainer, colors.onTertiaryContainer)
+    }
 }
 
 /**

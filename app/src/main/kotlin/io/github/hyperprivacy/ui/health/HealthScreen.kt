@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +34,7 @@ import io.github.hyperprivacy.ui.RuleItem
 import io.github.hyperprivacy.ui.UiState
 import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.components.BackButton
+import io.github.hyperprivacy.ui.components.HealthBadge
 import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.MonoText
 import io.github.hyperprivacy.ui.components.NavRow
@@ -148,15 +148,7 @@ private fun IssueRow(item: RuleItem, health: Health, onOpenRule: (String) -> Uni
         title = item.rule.title.resolve(tag),
         summary = listOfNotNull(apps.ifEmpty { null }, description).joinToString("\n"),
         onClick = { onOpenRule(item.id) },
-        leading = {
-            val colors = MaterialTheme.colorScheme
-            val urgent = health == Health.BROKEN
-            IconBadge(
-                icon = Icons.Outlined.Warning,
-                container = if (urgent) colors.errorContainer else colors.tertiaryContainer,
-                content = if (urgent) colors.onErrorContainer else colors.onTertiaryContainer,
-            )
-        },
+        leading = { HealthBadge(health) },
     )
 }
 
