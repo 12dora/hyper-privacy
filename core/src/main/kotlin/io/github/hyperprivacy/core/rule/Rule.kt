@@ -136,8 +136,11 @@ public sealed interface RulePayload {
      * [params] and [returns], when set, pin the exact signature (binary names as `Class.getName`
      * spells them, e.g. `int`, `[B`, `android.content.Context`): a method of another shape is left
      * alone, so an app update that renames or reshapes the target only turns the rule off. Both are
-     * required for a null return and for an obfuscated name ([MethodPattern.isObfuscated]), since
-     * R8 hands such names to unrelated methods from one release to the next; see [MethodShape].
+     * required for a null return and whenever the target is located by renamed identifiers
+     * ([needsUniqueMatch]), since R8 hands such names to unrelated methods from one release to the
+     * next; see [MethodShape].
+     * An entry may be [MethodShape.OBFUSCATED] for a renamed type; such a rule (or an obfuscated
+     * name) is hooked only when exactly one method matches ([needsUniqueMatch]).
      *
      * [nativeLibrary] names the library (`System.loadLibrary` name, e.g. `mievent`) that binds the
      * class's native methods. A matching native method is hooked only once that library has loaded
@@ -156,10 +159,18 @@ public sealed interface RulePayload {
         /** The signature the install-time check enforces. */
         val shape: MethodShape get() = MethodShape(params, returns)
 
+        /** Whether the target is located by renamed identifiers and so must match exactly one method. */
+        val needsUniqueMatch: Boolean get() = method.isObfuscated || shape.hasObfuscatedTypes
+
+        /** Whether a method of this name, parameter and return type is a target. */
+        public fun matches(name: String, paramNames: List<String>, returnName: String): Boolean =
+            method.matches(name) && shape.accepts(paramNames, returnName)
+
         init {
             require(className.isNotBlank()) { "className must not be blank" }
-            require(!(allowNullReturn || method.isObfuscated) || (params != null && returns != null)) {
-                "Method $className#$method returns null or has an obfuscated name, so it must pin params and returns"
+            require(!(allowNullReturn || needsUniqueMatch) || (params != null && returns != null)) {
+                "Method $className#$method returns null or is located by renamed identifiers, " +
+                    "so it must pin params and returns"
             }
             require(nativeLibrary == null || LIBRARY_NAME.matches(nativeLibrary)) {
                 "Method $className#$method has an invalid native library name: $nativeLibrary"
