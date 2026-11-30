@@ -74,8 +74,8 @@ android {
         applicationId = "io.github.hyprivacy"
         minSdk = 34
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.4.1"
+        versionCode = 6
+        versionName = "0.4.2"
 
         // Native resolver hooks (rule native.dns): arm64-v8a only; other ABIs simply lack the
         // library and the rule reports itself as not active there.
