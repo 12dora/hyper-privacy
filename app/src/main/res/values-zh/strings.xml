@@ -264,6 +264,19 @@
     <string name="apps_search_hint">搜索应用名称或包名</string>
     <string name="apps_search_empty">没有找到匹配的应用</string>
     <string name="apps_protect_description">%1$s 的防护</string>
+    <string name="apps_select_description">选择 %1$s</string>
+    <plurals name="apps_selected">
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
+    <string name="apps_select_all">全选</string>
+    <string name="apps_select_none">取消全选</string>
+    <string name="apps_protect_on">开启防护</string>
+    <string name="apps_protect_off">关闭防护</string>
+    <string name="apps_scope_needed">待授权</string>
+    <plurals name="apps_scope_needed_count">
+        <item quantity="other">%1$d 个应用待授权</item>
+    </plurals>
+    <string name="apps_scope_grant">授权</string>
     <string name="app_protection">开启防护</string>
     <string name="app_protection_summary">应用重新启动后生效</string>
     <string name="app_scope_pending">需在 LSPosed 通知中确认</string>

@@ -139,13 +139,16 @@ internal class DemoData(private val language: String) {
     }
 
     /** Turns protection on or off like the real controller: on applies the default settings first. */
-    fun setProtected(switches: DemoSwitches, packageName: String, on: Boolean) {
-        val app = USER_APPS.firstOrNull { it.packageName == packageName } ?: return
-        if (on) {
-            val ids = app.sdks.flatMap { (category, count) -> sdksOf(category, count) }.map { it.id }
-            switches.appSwitches += AppDefaults.read(switches.appSwitches).applyTo(switches.appSwitches, packageName, ids)
+    fun setProtected(switches: DemoSwitches, packages: Collection<String>, on: Boolean) {
+        USER_APPS.filter { it.packageName in packages }.forEach { app ->
+            val packageName = app.packageName
+            if (on) {
+                val ids = app.sdks.flatMap { (category, count) -> sdksOf(category, count) }.map { it.id }
+                val defaults = AppDefaults.read(switches.appSwitches)
+                switches.appSwitches += defaults.applyTo(switches.appSwitches, packageName, ids)
+            }
+            switches.protected[packageName] = on
         }
-        switches.protected[packageName] = on
     }
 
     private fun userApp(app: DemoUserApp, switches: DemoSwitches): UserAppUi {

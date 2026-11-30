@@ -1,12 +1,10 @@
 package io.github.hyperprivacy.ui.apps
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,10 +24,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -37,15 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.hyperprivacy.R
@@ -53,12 +43,9 @@ import io.github.hyperprivacy.core.rule.Text
 import io.github.hyperprivacy.core.tracker.TrackerCategory
 import io.github.hyperprivacy.ui.Dimens
 import io.github.hyperprivacy.ui.HyperPrivacyTheme
-import io.github.hyperprivacy.ui.components.AppIcon
 import io.github.hyperprivacy.ui.components.AppIcons
-import io.github.hyperprivacy.ui.components.BackButton
 import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.NavRow
-import io.github.hyperprivacy.ui.components.SearchField
 import io.github.hyperprivacy.ui.components.SingleCard
 import io.github.hyperprivacy.ui.components.TabTopBar
 import io.github.hyperprivacy.ui.components.groupedItems
@@ -68,6 +55,10 @@ import io.github.hyperprivacy.ui.components.listPadding
  * The Apps tab: user-installed apps outside the catalog: icon, name, one line on what the offline scan found,
  * and the protection switch. The list fills in while apps are checked; [onlyTrackers] narrows it to
  * apps with at least one detected SDK, and [search] to apps whose label or package matches.
+ *
+ * A long press selects an app and turns the title bar into the selection bar; [selection] holds the
+ * picked packages. Protected apps that lack LSPosed scope without a request open are offered one
+ * request for all of them above the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +69,7 @@ internal fun AppsScreen(
     search: AppsSearch,
     actions: AppsActions,
     modifier: Modifier = Modifier,
+    selection: Set<String> = emptySet(),
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -86,70 +78,106 @@ internal fun AppsScreen(
     val shown = remember(state.apps, onlyTrackers, search) {
         state.apps.filter { (!onlyTrackers || it.sdkCount > 0) && search.matches(it) }
     }
+    val selectable = remember(shown, canEdit) { selectablePackages(shown, canEdit) }
+    // Picked apps that a filter or search hides (or that can no longer be edited) leave the selection.
+    LaunchedEffect(selectable, selection, state.loaded) {
+        val stale = staleSelection(selection, selectable)
+        if (state.loaded && stale.isNotEmpty()) actions.onSelect(stale, false)
+    }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            if (search.active) {
-                AppsSearchBar(search.query, actions.onQueryChange) {
-                    actions.onQueryChange("")
-                    actions.onSearchChange(false)
-                }
-            } else {
-                TabTopBar(stringResource(R.string.apps_title), scrollBehavior) {
-                    IconButton(onClick = { actions.onSearchChange(true) }) {
-                        Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.action_search))
-                    }
-                }
-            }
-        },
+        topBar = { AppsTopBar(state, selection, selectable, search, scrollBehavior, actions) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { inner ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().imePadding(),
-            state = listState,
-            contentPadding = listPadding(inner),
-        ) {
-            if (!search.active) {
-                item(key = "intro") { Intro() }
-                item(key = "defaults") { DefaultsEntry(actions.onOpenDefaults) }
-            }
-            item(key = "filter") { FilterRow(state, onlyTrackers, actions.onFilterChange) }
-            when {
-                !state.loaded -> item(key = "loading") { Loading() }
+        AppsList(state, shown, canEdit, onlyTrackers, search, selection, actions, listState, listPadding(inner))
+    }
+}
 
-                shown.isEmpty() && !state.scanning -> item(key = "empty") {
-                    val empty = when {
-                        search.filtering -> R.string.apps_search_empty
-                        onlyTrackers -> R.string.apps_empty_filtered
-                        else -> R.string.apps_empty
-                    }
-                    EmptyText(stringResource(empty))
-                }
+/** The title bar: the selection bar while apps are picked, else the search field or the plain title. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppsTopBar(
+    state: AppsUi,
+    selection: Set<String>,
+    selectable: List<String>,
+    search: AppsSearch,
+    scrollBehavior: TopAppBarScrollBehavior,
+    actions: AppsActions,
+) {
+    when {
+        selection.isNotEmpty() -> SelectionBar(
+            state = state,
+            selection = selection,
+            allSelected = selection.containsAll(selectable),
+            scrollBehavior = scrollBehavior,
+            actions = actions,
+            selectable = selectable,
+        )
 
-                else -> groupedItems(shown, key = { "app/${it.packageName}" }) { app ->
-                    UserAppRow(
-                        app = app,
-                        canEdit = canEdit,
-                        onToggle = { actions.onToggle(app.packageName, it) },
-                        onOpen = { actions.onOpen(app.packageName) },
-                    )
-                }
+        search.active -> AppsSearchBar(search.query, actions.onQueryChange) {
+            actions.onQueryChange("")
+            actions.onSearchChange(false)
+        }
+
+        else -> TabTopBar(stringResource(R.string.apps_title), scrollBehavior) {
+            IconButton(onClick = { actions.onSearchChange(true) }) {
+                Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.action_search))
             }
         }
     }
 }
 
-/** The title bar while searching: back closes the search, the field filters by label or package. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppsSearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    TopAppBar(
-        navigationIcon = { BackButton(onClose) },
-        title = { SearchField(query, onQueryChange, focus, R.string.apps_search_hint) },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-    )
+private fun AppsList(
+    state: AppsUi,
+    shown: List<UserAppUi>,
+    canEdit: Boolean,
+    onlyTrackers: Boolean,
+    search: AppsSearch,
+    selection: Set<String>,
+    actions: AppsActions,
+    listState: LazyListState,
+    contentPadding: PaddingValues,
+) {
+    val scopeNeeded = remember(state.apps) { scopeCandidates(state.apps) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        state = listState,
+        contentPadding = contentPadding,
+    ) {
+        if (canEdit && scopeNeeded.isNotEmpty()) {
+            item(key = "scope") { ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) } }
+        }
+        if (!search.active) {
+            item(key = "intro") { Intro() }
+            item(key = "defaults") { DefaultsEntry(actions.onOpenDefaults) }
+        }
+        item(key = "filter") { FilterRow(state, onlyTrackers, actions.onFilterChange) }
+        when {
+            !state.loaded -> item(key = "loading") { Loading() }
+
+            shown.isEmpty() && !state.scanning -> item(key = "empty") {
+                val empty = when {
+                    search.filtering -> R.string.apps_search_empty
+                    onlyTrackers -> R.string.apps_empty_filtered
+                    else -> R.string.apps_empty
+                }
+                EmptyText(stringResource(empty))
+            }
+
+            else -> groupedItems(shown, key = { "app/${it.packageName}" }) { app ->
+                UserAppRow(
+                    app = app,
+                    canEdit = canEdit,
+                    selecting = selection.isNotEmpty(),
+                    selected = app.packageName in selection,
+                    onToggle = { actions.onToggle(app.packageName, it) },
+                    onOpen = { actions.onOpen(app.packageName) },
+                    onSelect = { actions.onSelect(listOf(app.packageName), it) },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -211,59 +239,6 @@ private fun FilterRow(state: AppsUi, onlyTrackers: Boolean, onChange: (Boolean) 
                 )
             }
         }
-    }
-}
-
-/** The one secondary line of an app row; [Color.Unspecified] keeps the default tint. */
-@Composable
-internal fun appSummary(app: UserAppUi): Pair<String, Color> {
-    val separator = stringResource(R.string.common_separator)
-    val found = when (app.scan) {
-        ScanState.PENDING -> stringResource(R.string.apps_scan_pending)
-
-        ScanState.FAILED -> stringResource(R.string.apps_scan_failed)
-
-        ScanState.DONE -> if (app.sdkCount > 0) {
-            pluralStringResource(R.plurals.apps_sdk_count, app.sdkCount, app.sdkCount)
-        } else {
-            stringResource(R.string.apps_no_sdk)
-        }
-    }
-    return when {
-        app.awaitingScope -> stringResource(R.string.apps_awaiting_scope) to MaterialTheme.colorScheme.tertiary
-        app.protected -> stringResource(R.string.apps_protected) + separator + found to Color.Unspecified
-        else -> found to Color.Unspecified
-    }
-}
-
-@Composable
-private fun UserAppRow(app: UserAppUi, canEdit: Boolean, onToggle: (Boolean) -> Unit, onOpen: () -> Unit) {
-    val (summary, tint) = appSummary(app)
-    val toggleDescription = stringResource(R.string.apps_protect_description, app.label)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Dimens.TallRowMinHeight)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(horizontal = Dimens.Gutter, vertical = Dimens.RowVertical),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(app.packageName, Dimens.ListIcon)
-        Column(Modifier.weight(1f)) {
-            Text(app.label, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
-            )
-        }
-        Switch(
-            checked = app.protected,
-            onCheckedChange = onToggle,
-            enabled = canEdit && app.scan != ScanState.PENDING,
-            modifier = Modifier.semantics { contentDescription = toggleDescription },
-        )
     }
 }
 
