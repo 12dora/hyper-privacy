@@ -86,7 +86,7 @@ internal class ScopeSync(
             missingApps = missing.count { it != Catalog.SYSTEM_SCOPE },
             systemMissing = Catalog.SYSTEM_SCOPE in missing,
             // A request that timed out leaves the button back, so the user can ask again.
-            requesting = broker.awaiting(ScopeBroker.Client.CATALOG).isNotEmpty(),
+            requesting = broker.requesting(ScopeBroker.Client.CATALOG).isNotEmpty(),
         )
 
     /** Whether system_server was added to the scope since this boot started. */
@@ -119,7 +119,7 @@ internal class ScopeSync(
 
     private fun requestNow() {
         if (missing.isEmpty() || service() == null) return
-        if (broker.awaiting(ScopeBroker.Client.CATALOG).isNotEmpty()) return
+        if (broker.requesting(ScopeBroker.Client.CATALOG).isNotEmpty()) return
         broker.request(ScopeBroker.Client.CATALOG, missing)
         onChange()
     }

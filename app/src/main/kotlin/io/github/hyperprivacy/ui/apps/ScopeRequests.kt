@@ -51,7 +51,10 @@ internal class ScopeRequests(
         broker.register(ScopeBroker.Client.TRACKER, onChange, ::onAnswer)
     }
 
-    /** Packages in a request not answered yet, also one that timed out but LSPosed may still approve. */
+    /**
+     * Packages in a request not answered and not timed out yet. A timed-out request still applies a
+     * late approval, but its apps can be asked for again (re-sent with everything still waiting).
+     */
     val requesting: Set<String> get() = broker.requesting(ScopeBroker.Client.TRACKER)
 
     /** Re-reads the scope; a failed read keeps the previous answer. */
@@ -120,8 +123,10 @@ internal class ScopeRequests(
 
     private fun reportOf(result: ScopeResult, approvedReported: Boolean): ScopeResult = when {
         approvedReported -> ScopeResult.APPROVED
+
         // Only apps whose answer did not count were approved: for the ones that did, it is a no.
         result == ScopeResult.APPROVED -> ScopeResult.DENIED
+
         else -> result
     }
 }

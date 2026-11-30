@@ -127,8 +127,8 @@ class ScopeBatchTest {
         assertEquals(Kind.NO_RESPONSE, timeout.kind)
         assertTrue(timeout.first)
         assertNull(batch.onTimeout(1))
-        assertEquals(setOf("a", "b"), batch.requesting(Client.TRACKER), "still open")
-        assertEquals(emptySet<String>(), batch.awaiting(Client.TRACKER), "but no longer blocking a new ask")
+        assertEquals(1, batch.openGeneration, "still open")
+        assertEquals(emptySet<String>(), batch.requesting(Client.TRACKER), "no longer requesting: can ask again")
 
         val late = assertNotNull(batch.onApproved(1, listOf("a", "b")))
         assertFalse(late.first)
@@ -137,13 +137,20 @@ class ScopeBatchTest {
     }
 
     @Test
-    fun `asking again after a timeout re-sends`() {
+    fun `asking again after a timeout re-sends the union, and a racing approval of the old one still counts`() {
         batch.add(Client.CATALOG, listOf("a"))
+        batch.add(Client.TRACKER, listOf("u"))
         batch.send()
         batch.onTimeout(1)
+        assertTrue(batch.requesting.isEmpty())
         assertTrue(batch.add(Client.CATALOG, listOf("a")))
-        assertEquals(Request(2, listOf("a")), batch.send())
-        assertEquals(setOf("a"), batch.awaiting(Client.CATALOG))
+        assertEquals(setOf("a"), batch.requesting(Client.CATALOG))
+        assertEquals(Request(2, listOf("a", "u")), batch.send())
+        assertEquals(setOf("a", "u"), batch.requesting)
+        val late = assertNotNull(batch.onApproved(1, listOf("a")))
+        assertEquals(setOf("a"), late.parts[Client.CATALOG]?.approved)
+        assertEquals(setOf("u"), batch.requesting)
+        assertNull(batch.onFailed(1), "answered")
     }
 
     @Test
