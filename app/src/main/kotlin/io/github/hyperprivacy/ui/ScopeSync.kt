@@ -11,9 +11,7 @@ import io.github.hyperprivacy.status.bootTimeMillis
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /** Outcome of a scope request, shown once as a snackbar. */
@@ -51,7 +49,7 @@ internal data class ScopeUi(
  * is ever requested automatically.
  *
  * Requests go through the module-wide [ScopeBroker], shared with tracker protection, so the two never
- * replace each other's LSPosed notification; this class reports only its own share of each answer.
+ * replace each other's LSPosed notification; this class judges only its own share of each answer.
  *
  * State is confined to [worker]; binder callbacks hop onto it. [service], [installed] and
  * [refreshApps] are called there too.
@@ -66,10 +64,8 @@ internal class ScopeSync(
     private val refreshApps: () -> Unit,
     private val onChange: () -> Unit,
 ) : ScopeModel {
-    private val results = Channel<ScopeResult>(Channel.BUFFERED)
-
-    /** One-shot request outcomes. */
-    override val messages: Flow<ScopeResult> = results.receiveAsFlow()
+    /** Every scope request outcome, the catalog's and tracker protection's, merged per answer by the broker. */
+    override val messages: Flow<ScopeResult> get() = broker.messages
 
     private var missing: List<String> = emptyList()
 
@@ -109,10 +105,14 @@ internal class ScopeSync(
         scope.launch(worker) { requestNow() }
     }
 
-    /** Re-reads the granted scope; worker only. Unknown (no service, binder error) hides the row. */
+    /**
+     * Re-reads the granted scope; worker only. Unknown (no service, binder error) hides the row. Entries
+     * found granted (e.g. added in the LSPosed manager) are no longer asked for.
+     */
     fun check() {
         val apps = installed()
         val granted = service()?.let { runCatching { it.scope }.getOrNull() }
+        granted?.let { broker.remove(ScopeBroker.Client.CATALOG, it) }
         missing = if (apps == null || granted == null) emptyList() else DeviceCoverage.missingScope(apps, granted)
         systemInScope = if (apps == null || granted == null) null else Catalog.SYSTEM_SCOPE !in missing
     }
@@ -125,18 +125,17 @@ internal class ScopeSync(
     }
 
     /**
-     * The catalog's share of one answered request: only the first answer is shown, and only while the
-     * request was still the one asking (a superseded request is shown only if it added something);
-     * later ones just refresh.
+     * The catalog's share of one answered request: what to tell the user, or `null`. Only the first
+     * answer counts, and only for entries still waiting on it (see `ScopeBatch.Part.current`); later
+     * ones just refresh.
      */
-    private fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult) {
-        val system = Catalog.SYSTEM_SCOPE in part.approved
-        if (system) rebootFlag.mark()
-        val counts = part.current.isNotEmpty() || part.approved.isNotEmpty()
-        if (first && counts) {
-            results.trySend(if (system && result == ScopeResult.APPROVED) ScopeResult.APPROVED_REBOOT else result)
-        }
+    private fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult): ScopeResult? {
+        if (Catalog.SYSTEM_SCOPE in part.approved) rebootFlag.mark()
         if (result != ScopeResult.NO_RESPONSE) check()
+        if (!first || part.current.isEmpty()) return null
+        // Said once, by the answer that added it: an approval repeating an earlier one adds nothing.
+        val systemNow = Catalog.SYSTEM_SCOPE in part.approved && Catalog.SYSTEM_SCOPE in part.current
+        return if (systemNow && result == ScopeResult.APPROVED) ScopeResult.APPROVED_REBOOT else result
     }
 }
 

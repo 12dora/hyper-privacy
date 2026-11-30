@@ -161,10 +161,46 @@ class ScopeBatchTest {
         batch.send()
         val answer = assertNotNull(batch.onApproved(1, listOf("a")))
         assertTrue(answer.first)
-        assertEquals(Part(setOf("a"), setOf("a"), emptySet()), answer.parts[Client.TRACKER])
+        assertEquals(Part(setOf("a"), setOf("a"), setOf("a")), answer.parts[Client.TRACKER], "a was still wanted")
         assertEquals(setOf("b"), batch.requesting, "a is granted; b still waits on generation 2")
         assertEquals(2, batch.openGeneration)
         assertNull(batch.onFailed(1), "already answered")
+    }
+
+    @Test
+    fun `a newer approval listing a package an earlier one settled answers only what still waited`() {
+        batch.add(Client.TRACKER, listOf("a"))
+        batch.send()
+        batch.add(Client.TRACKER, listOf("b"))
+        batch.send()
+        batch.onApproved(1, listOf("a"))
+        // b was uninstalled before generation 2 was approved: LSPosed lists only a.
+        val answer = assertNotNull(batch.onApproved(2, listOf("a")))
+        assertEquals(Part(setOf("a", "b"), setOf("a"), setOf("b")), answer.parts[Client.TRACKER])
+    }
+
+    @Test
+    fun `a client whose packages an earlier approval settled has nothing current in the newer one`() {
+        batch.add(Client.CATALOG, listOf("android", "c1"))
+        batch.send()
+        batch.add(Client.TRACKER, listOf("u1"))
+        batch.send()
+        batch.onApproved(1, listOf("android", "c1"))
+        val answer = assertNotNull(batch.onApproved(2, listOf("android", "c1", "u1")))
+        assertEquals(emptySet<String>(), answer.parts[Client.CATALOG]?.current)
+        assertEquals(setOf("u1"), answer.parts[Client.TRACKER]?.current)
+    }
+
+    @Test
+    fun `packages granted outside the app are dropped and not sent again`() {
+        batch.add(Client.TRACKER, listOf("a", "b"))
+        batch.send()
+        batch.remove(Client.TRACKER, listOf("a"))
+        batch.add(Client.TRACKER, listOf("c"))
+        assertEquals(Request(2, listOf("b", "c")), batch.send())
+        batch.remove(Client.TRACKER, listOf("b", "c"))
+        val timeout = assertNotNull(batch.onTimeout(2))
+        assertEquals(emptySet<String>(), timeout.parts[Client.TRACKER]?.current, "nothing to report")
     }
 
     @Test

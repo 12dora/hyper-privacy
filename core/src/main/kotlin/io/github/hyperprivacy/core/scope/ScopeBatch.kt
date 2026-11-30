@@ -37,8 +37,9 @@ public class ScopeBatch<C : Any> {
      *
      * @property packages the client's packages in the generation, as sent.
      * @property approved those LSPosed added.
-     * @property current those the client still waits for through this generation (not removed, not
-     *   superseded), i.e. whose answer this is.
+     * @property current those whose answer this is: for an approval, the ones the client still wanted
+     *   (not removed, not settled by an earlier approval), whichever generation it answers; for a
+     *   failure or timeout, the ones the open generation still asks for.
      */
     public data class Part(
         public val packages: Set<String>,
@@ -63,7 +64,7 @@ public class ScopeBatch<C : Any> {
 
         /**
          * This generation's answer split by client: who asked when it was sent plus who wants each
-         * package now ([wants]); [current] are the packages it still asks for (empty once superseded).
+         * package now ([wants]); [current] are the packages whose answer this is.
          */
         fun answer(kind: Kind, approved: Set<String>, wants: Map<String, Set<C>>, current: Set<String>): Answer<C> {
             val first = !reported
@@ -155,8 +156,9 @@ public class ScopeBatch<C : Any> {
     public fun onApproved(generation: Int, approved: Collection<String>): Answer<C>? {
         val answered = open?.takeIf { it.id == generation } ?: superseded[generation] ?: return null
         val added = answered.packages.filterTo(LinkedHashSet()) { it in approved }
-        val current = if (answered === open) openWanted else emptySet()
-        val answer = answered.answer(Kind.APPROVED, added, wants, current)
+        // Whichever generation it answers, an approval is the answer for what is still wanted; packages
+        // already settled (by an earlier approval, or removed) are not current: no second report.
+        val answer = answered.answer(Kind.APPROVED, added, wants, wants.keys)
         added.forEach(::drop)
         settle(answered)
         return answer

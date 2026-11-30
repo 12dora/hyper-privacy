@@ -5,7 +5,10 @@ import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.util.EnumMap
 
@@ -17,8 +20,9 @@ import java.util.EnumMap
  * re-sends everything still waiting in one list ([ScopeBatch]), so nothing is silently dropped.
  *
  * Each answer goes to every client with packages in the answered request, with that client's share
- * only, so each reports it once on its own page: a request mixing catalog and tracker apps gives one
- * message on Home and one on Apps.
+ * only; each says what it would report, and the broker shows one message for the whole answer
+ * ([messages], [mergeScopeResults]), on whichever page is in front: a request mixing catalog and
+ * tracker apps gives one message, not one per page.
  *
  * State is confined to [worker]; every method is called there and binder callbacks hop onto it.
  */
@@ -29,9 +33,12 @@ internal class ScopeBroker(
 ) {
     enum class Client { TRACKER, CATALOG }
 
-    /** One client's handling of an answer: [result] is the outcome for its share as a whole. */
+    /**
+     * One client's handling of an answer: [result] is the outcome for its share as a whole. Returns
+     * what to tell the user about its share, or `null` for nothing.
+     */
     fun interface Listener {
-        fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult)
+        fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult): ScopeResult?
     }
 
     private class Registration(val listener: Listener, val onChange: () -> Unit)
@@ -41,6 +48,10 @@ internal class ScopeBroker(
     private var debounce: Job? = null
     private var timeout: Job? = null
     private var expiry: Job? = null
+    private val results = Channel<ScopeResult>(Channel.BUFFERED)
+
+    /** One message per answered request, merged across clients; collected once, by the navigation shell. */
+    val messages: Flow<ScopeResult> = results.receiveAsFlow()
 
     fun register(client: Client, onChange: () -> Unit, listener: Listener) {
         clients[client] = Registration(listener, onChange)
@@ -93,14 +104,20 @@ internal class ScopeBroker(
     private fun deliver(answer: ScopeBatch.Answer<Client>?, failure: ScopeResult) {
         if (answer == null) return
         if (batch.openGeneration == null) cancelTimers()
-        for ((client, part) in answer.parts) {
+        val reports = answer.parts.mapNotNull { (client, part) ->
             val result = when (answer.kind) {
-                ScopeBatch.Kind.APPROVED -> if (part.approved.isEmpty()) ScopeResult.DENIED else ScopeResult.APPROVED
+                // Approved means: something still waiting was added; an approval that only repeats
+                // earlier ones is no approval of what this client still waits for.
+                ScopeBatch.Kind.APPROVED ->
+                    if (part.approved.any { it in part.current }) ScopeResult.APPROVED else ScopeResult.DENIED
+
                 ScopeBatch.Kind.FAILED -> failure
+
                 ScopeBatch.Kind.NO_RESPONSE -> ScopeResult.NO_RESPONSE
             }
             clients[client]?.listener?.onAnswer(part, answer.first, result)
         }
+        mergeScopeResults(reports)?.let(results::trySend)
         changed()
     }
 
@@ -133,3 +150,19 @@ internal class ScopeBroker(
         const val EXPIRY_MS = 61 * 60_000L
     }
 }
+
+/**
+ * The one message for an answer whose clients reported [reports]. An approval wins (a restart first:
+ * it asks something of the user); otherwise every client got the same failure or timeout, since a
+ * failure or a timeout is for the whole request.
+ */
+internal fun mergeScopeResults(reports: Collection<ScopeResult>): ScopeResult? =
+    reports.minByOrNull { result ->
+        when (result) {
+            ScopeResult.APPROVED_REBOOT -> 0
+            ScopeResult.APPROVED -> 1
+            ScopeResult.UNSUPPORTED -> 2
+            ScopeResult.DENIED -> 3
+            ScopeResult.NO_RESPONSE -> 4
+        }
+    }
