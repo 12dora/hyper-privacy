@@ -5,10 +5,10 @@ package io.github.hyperprivacy.core.rule
  * [RulePayload.Method.returns]): `null` means "not pinned". Names are binary names as
  * `Class.getName` returns them, so `int` and `java.lang.Integer` never match each other.
  *
- * An entry may instead be [OBFUSCATED] (`?`): any non-primitive, non-array type whose simple name
- * is an R8-style short identifier (`q5`, `k5`, `a.b.c3`), for a type the vendor renames from one
- * release to the next. It is deliberately loose (it also fits e.g. `android.net.Uri`), so the
- * rest of the signature must pin the method, and the hook installer additionally insists on
+ * An entry may instead be [OBFUSCATED] (`?`): any app class (not a primitive, array or platform
+ * type, which R8 never renames) whose simple name is an R8-style short identifier (`q5`, `k5`,
+ * `a.b.c3`), for a type the vendor renames from one release to the next. It is deliberately
+ * loose, so the rest of the signature must pin the method, and the hook installer additionally insists on
  * exactly one match ([io.github.hyperprivacy.core.method.MethodSelection]).
  */
 public data class MethodShape(val params: List<String>?, val returns: String?) {
@@ -32,9 +32,13 @@ public data class MethodShape(val params: List<String>?, val returns: String?) {
         public val PRIMITIVE_NAMES: Set<String> =
             setOf("boolean", "byte", "short", "char", "int", "long", "float", "double", "void")
 
-        /** Whether [binaryName] is a class (not a primitive or array) with an R8-style short simple name. */
+        /** Packages of the platform and Kotlin stdlib, whose classes R8 never renames. */
+        private val PLATFORM_PREFIXES = listOf("java.", "javax.", "kotlin.", "android.", "dalvik.", "com.android.")
+
+        /** Whether [binaryName] is an app class (no primitive, array or platform type) with an R8-style short name. */
         public fun isObfuscatedType(binaryName: String): Boolean {
             if (binaryName in PRIMITIVE_NAMES || binaryName.startsWith('[')) return false
+            if (PLATFORM_PREFIXES.any { binaryName.startsWith(it) }) return false
             val simple = binaryName.substring(binaryName.lastIndexOfAny(charArrayOf('.', '$')) + 1)
             return simple.length in 1..OBFUSCATED_MAX_LENGTH
         }

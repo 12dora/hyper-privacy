@@ -6,6 +6,7 @@ import io.github.hyperprivacy.core.rule.MethodPattern
 import io.github.hyperprivacy.core.rule.MethodShape
 import io.github.hyperprivacy.core.rule.RulePayload
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
@@ -21,7 +22,12 @@ class MethodShapeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["java.lang.String", "int", "void", "[Lq5;", "[B", "a.b.Long", "a.b.", ""])
+    @ValueSource(
+        strings = [
+            "java.lang.String", "int", "void", "[Lq5;", "[B", "android.net.Uri", "java.util.Map",
+            "java.io.a", "a.b.Long", "a.b.", "",
+        ],
+    )
     fun `obfuscated token rejects other types`(name: String) {
         assertFalse(MethodShape(null, MethodShape.OBFUSCATED).accepts(emptyList(), name), name)
     }
@@ -49,10 +55,27 @@ class MethodShapeTest {
             RulePayload.Method("a.B", MethodPattern.parse("track"), params = listOf("?"), returns = "int")
                 .needsUniqueMatch,
         )
+        val returnsToken = RulePayload.Method(
+            "a.B",
+            MethodPattern.parse("track"),
+            params = listOf("int"),
+            returns = MethodShape.OBFUSCATED,
+        )
+        assertTrue(returnsToken.needsUniqueMatch)
         assertTrue(
             RulePayload.Method("a.B", MethodPattern.parse("a"), params = listOf("int"), returns = "int")
                 .needsUniqueMatch,
         )
+    }
+
+    @Test
+    fun `token without a full pinned signature is refused`() {
+        assertThrows<IllegalArgumentException> {
+            RulePayload.Method("a.B", MethodPattern.parse("track"), params = listOf("?"))
+        }
+        assertThrows<IllegalArgumentException> {
+            RulePayload.Method("a.B", MethodPattern.parse("track"), returns = "?")
+        }
     }
 
     @Test
