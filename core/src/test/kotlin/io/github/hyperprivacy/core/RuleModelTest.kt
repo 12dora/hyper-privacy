@@ -27,6 +27,17 @@ class RuleModelTest {
     }
 
     @Test
+    fun `lone star matches any name and counts as obfuscated`() {
+        val p = MethodPattern.parse("*")
+        assertTrue(p.isPrefix)
+        assertTrue(p.isObfuscated)
+        assertTrue(p.matches("a"))
+        assertTrue(p.matches("trackEvent"))
+        assertEquals("*", p.toString())
+        assertFailsWith<IllegalArgumentException> { RulePayload.Method("a.B", p) }
+    }
+
+    @Test
     fun `exact pattern matches only that name`() {
         val p = MethodPattern.parse("track")
         assertTrue(p.matches("track"))
@@ -36,7 +47,7 @@ class RuleModelTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["", "*", "tr*ck", "*track", "track**", "1track", "a.b"])
+    @ValueSource(strings = ["", "tr*ck", "*track", "track**", "1track", "a.b"])
     fun `invalid patterns are rejected`(text: String) {
         assertFailsWith<IllegalArgumentException> { MethodPattern.parse(text) }
     }

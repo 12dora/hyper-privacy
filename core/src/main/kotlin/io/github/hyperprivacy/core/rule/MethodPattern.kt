@@ -1,15 +1,16 @@
 package io.github.hyperprivacy.core.rule
 
 /**
- * Method name selector: either an exact Java identifier (`track`) or a prefix ending in a single
- * trailing `*` (`track*`). No other wildcards are supported, keeping matches predictable.
+ * Method name selector: an exact Java identifier (`track`), a prefix ending in a single trailing
+ * `*` (`track*`), or `*` alone for any name (which counts as [isObfuscated], so such a rule must
+ * pin the full signature). No other wildcards are supported, keeping matches predictable.
  */
 public class MethodPattern private constructor(private val stem: String, public val isPrefix: Boolean) {
     public fun matches(methodName: String): Boolean = if (isPrefix) methodName.startsWith(stem) else methodName == stem
 
     /**
-     * An R8-style short name (`a`, `b2`), or a prefix that short (`a*`, which would match many of
-     * them): stable only within one build of the target.
+     * An R8-style short name (`a`, `b2`), a prefix that short (`a*`) or any name (`*`): stable only
+     * within one build of the target.
      */
     public val isObfuscated: Boolean get() = stem.length <= OBFUSCATED_MAX_LENGTH
 
@@ -30,7 +31,7 @@ public class MethodPattern private constructor(private val stem: String, public 
         public fun parse(text: String): MethodPattern {
             val prefix = text.endsWith(WILDCARD)
             val stem = if (prefix) text.dropLast(1) else text
-            require(IDENTIFIER.matches(stem)) { "Invalid method pattern: $text" }
+            require((prefix && stem.isEmpty()) || IDENTIFIER.matches(stem)) { "Invalid method pattern: $text" }
             return MethodPattern(stem, prefix)
         }
     }
