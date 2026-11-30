@@ -55,4 +55,3 @@ internal fun SharedPreferences.Editor.removeScanResult(packageName: String) {
     remove(TrackerProtection.protectKey(packageName))
     remove(TrackerOrigin.originKey(packageName))
 }
-

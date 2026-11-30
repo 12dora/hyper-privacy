@@ -68,7 +68,7 @@ internal fun SelectionBar(
     selectable: List<String>,
 ) {
     TabTopBar(
-        title = stringResource(R.string.apps_selected, selection.size),
+        title = pluralStringResource(R.plurals.apps_selected, selection.size, selection.size),
         scrollBehavior = scrollBehavior,
         navigationIcon = {
             IconButton(onClick = actions.onClearSelection) {
@@ -156,6 +156,7 @@ internal fun appSummary(app: UserAppUi): Pair<String, Color> {
         ) to MaterialTheme.colorScheme.tertiary
 
         app.protected -> stringResource(R.string.apps_protected) + separator + found to Color.Unspecified
+
         else -> found to Color.Unspecified
     }
 }
