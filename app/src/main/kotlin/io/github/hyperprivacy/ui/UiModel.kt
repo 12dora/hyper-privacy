@@ -62,7 +62,8 @@ internal interface AppsModel {
 
     fun setProtected(packageName: String, on: Boolean) = setProtected(listOf(packageName), on)
 
-    fun retryScope(packageName: String)
+    /** Asks LSPosed again for an app whose protection is on but which is not in the scope yet. */
+    fun retryScope(packageName: String) = requestScope(listOf(packageName))
 
     /** Asks LSPosed in one request for the scope of protected [packages] that lack it. */
     fun requestScope(packages: Collection<String>)

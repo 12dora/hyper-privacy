@@ -92,8 +92,6 @@ internal class DemoModel(paused: Boolean) :
             data.setProtected(this, packages, on)
         }
 
-        override fun retryScope(packageName: String) = Unit
-
         override fun requestScope(packages: Collection<String>) = Unit
 
         override fun set(switch: AppSwitch, on: Boolean) = update { appSwitches[switch.key] = on }

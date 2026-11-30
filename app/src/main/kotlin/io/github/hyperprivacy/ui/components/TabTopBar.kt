@@ -18,9 +18,9 @@ private val CollapsedHeight = 64.dp
 private val TitleBottom = 12.dp
 
 /**
- * The large, collapsing title bar of a bottom-bar destination; it has no back button (but a [navigationIcon] if given). Shorter than
- * Material's 152dp default ([expandedHeight]), so the title sits close to its actions and the first
- * card, as in the system Settings app.
+ * The large, collapsing title bar of a bottom-bar destination; it has no back button unless a
+ * [navigationIcon] is given. Shorter than Material's 152dp default ([expandedHeight]), so the title sits
+ * close to its actions and the first card, as in the system Settings app.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
