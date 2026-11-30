@@ -123,7 +123,8 @@ internal class MethodGuard(private val env: GuardEnv) {
      * with an unloadable type cannot abort the rule.
      */
     private fun Method.isCandidate(payload: RulePayload.Method): Boolean {
-        if (!payload.method.matches(name) || isBridge || isSynthetic || Modifier.isAbstract(modifiers)) return false
+        if (!payload.method.matches(name)) return false
+        if (isBridge || isSynthetic || Modifier.isAbstract(modifiers)) return false
         if (payload.params == null && payload.returns == null) return true
         return try {
             payload.shape.accepts(parameterTypes.map { it.name }, returnType.name)
