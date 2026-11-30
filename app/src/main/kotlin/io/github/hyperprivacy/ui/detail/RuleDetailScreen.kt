@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +49,7 @@ import io.github.hyperprivacy.ui.ModuleState
 import io.github.hyperprivacy.ui.RuleItem
 import io.github.hyperprivacy.ui.components.AppIcon
 import io.github.hyperprivacy.ui.components.BackButton
-import io.github.hyperprivacy.ui.components.IconBadge
+import io.github.hyperprivacy.ui.components.HealthBadge
 import io.github.hyperprivacy.ui.components.MonoText
 import io.github.hyperprivacy.ui.components.SectionHeader
 import io.github.hyperprivacy.ui.components.SingleCard
@@ -243,7 +242,6 @@ private fun ShowAllRow(count: Int, onClick: () -> Unit) {
 @Composable
 private fun HealthCard(health: Health) {
     val colors = MaterialTheme.colorScheme
-    val urgent = health == Health.BROKEN
     SingleCard(Modifier.padding(top = Dimens.Small)) {
         Row(
             modifier = Modifier
@@ -254,11 +252,7 @@ private fun HealthCard(health: Health) {
             horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconBadge(
-                icon = Icons.Outlined.Warning,
-                container = if (urgent) colors.errorContainer else colors.tertiaryContainer,
-                content = if (urgent) colors.onErrorContainer else colors.onTertiaryContainer,
-            )
+            HealthBadge(health)
             Column(Modifier.weight(1f)) {
                 Text(stringResource(health.labelRes()), style = MaterialTheme.typography.bodyLarge)
                 health.descriptionRes()?.let {
