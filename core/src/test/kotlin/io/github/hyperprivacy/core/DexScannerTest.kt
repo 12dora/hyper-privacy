@@ -1,5 +1,6 @@
 package io.github.hyperprivacy.core
 
+import io.github.hyperprivacy.core.health.TargetPresence
 import io.github.hyperprivacy.core.tracker.CodePrefixMatcher
 import io.github.hyperprivacy.core.tracker.DexScanner
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
@@ -166,6 +167,106 @@ class DexScannerTest {
             DexScanner.scanDex(SequenceInputStream(ByteArrayInputStream(far), Endless()), matcher, found)
             assertEquals(setOf("app"), matcher.ids.filterIndexed { i, _ -> found[i] }.toSet())
         }
+    }
+
+    @Test
+    fun `a detailed scan is complete only when every dex was read in full`(@TempDir dir: File) {
+        val app = buildDex(listOf("Lcom/example/App;", "Ljava/lang/Object;"))
+        val sdk = buildDex(listOf("Lcom/umeng/analytics/A;"))
+        val base = zip(File(dir, "base.apk"), "classes.dex" to app, "classes2.dex" to sdk)
+        val resources = zip(File(dir, "res.apk"), "resources.arsc" to ByteArray(1))
+        val container = zip(File(dir, "c.apk"), "classes.dex" to buildContainer(listOf("La;"), listOf("Lb;")))
+        assertEquals(
+            DexScanner.ApkScan(setOf("app", "umeng"), complete = true),
+            DexScanner.scanApksDetailed(listOf(base), matcher),
+        )
+        assertTrue(DexScanner.scanApksDetailed(listOf(base, resources), matcher).complete)
+        assertTrue(DexScanner.scanApksDetailed(listOf(container), matcher).complete)
+
+        // Anything that may have hidden a type makes the scan incomplete.
+        val missing = File(dir, "missing.apk")
+        val corrupt = zip(File(dir, "corrupt.apk"), "classes.dex" to ByteArray(GARBAGE) { 0x5A }, "classes2.dex" to app)
+        val truncated = zip(File(dir, "truncated.apk"), "classes.dex" to sdk.copyOf(sdk.size - 4))
+        val hugeDex = app.copyOf().also { it.putInt(OFF_FILE_SIZE, -INT_TAIL) }
+        val huge = zip(File(dir, "huge.apk"), "classes.dex" to hugeDex)
+        listOf(listOf(base, missing), listOf(corrupt), listOf(truncated), listOf(huge)).forEach { apks ->
+            assertEquals(false, DexScanner.scanApksDetailed(apks, matcher).complete, apks.toString())
+        }
+        val noCode = DexScanner.scanApksDetailed(listOf(resources), matcher)
+        assertEquals(DexScanner.ApkScan(emptySet(), complete = false), noCode)
+        assertFailsWith<IOException> { DexScanner.scanApksDetailed(listOf(missing, base), matcher) }
+    }
+
+    @Test
+    fun `skipped types and code outside the base make the scan incomplete`(@TempDir dir: File) {
+        fun complete(name: String, bytes: ByteArray): Boolean =
+            DexScanner.scanApksDetailed(listOf(zip(File(dir, "$name.apk"), "classes.dex" to bytes)), matcher).complete
+
+        val types = listOf("Lcom/example/App;", "Lcom/umeng/analytics/A;")
+        assertTrue(complete("ok", buildDex(types)))
+        // type_ids[1] names a string index past string_ids.
+        val badIndex = buildDex(types).also { it.putInt(HEADER_SIZE + types.size * 4 + 4, 99) }
+        assertEquals(false, complete("index", badIndex))
+        assertEquals(false, complete("high", buildDex(types, rawOffsets = mapOf(1 to HIGH_BIT_OFFSET))))
+        assertEquals(false, complete("backward", buildDex(types, rawOffsets = mapOf(1 to 0))))
+        // string 1 starts inside string 0, which is read first and passes over it.
+        val firstData = HEADER_SIZE + types.size * 8
+        assertEquals(false, complete("overlap", buildDex(types, rawOffsets = mapOf(1 to firstData + 2))))
+        assertEquals(false, complete("no-types", buildDex(emptyList())))
+        val headerOnly = buildDex(emptyList()).also { it.putInt(OFF_FILE_SIZE, 500_000) }
+        assertEquals(false, complete("header-only", headerOnly))
+        // A scan that skips a type still reports what it could read.
+        assertEquals(setOf("app"), scan(badIndex))
+
+        val stripped = zip(File(dir, "stripped.apk"), "resources.arsc" to ByteArray(1))
+        val code = zip(File(dir, "split.apk"), "classes.dex" to buildDex(types))
+        assertEquals(
+            DexScanner.ApkScan(setOf("app", "umeng"), complete = false),
+            DexScanner.scanApksDetailed(listOf(stripped, code), matcher),
+        )
+        assertEquals(setOf("app", "umeng"), DexScanner.scanApks(listOf(stripped, code), matcher))
+    }
+
+    @Test
+    fun `a target counts as removed only when a complete scan finds nothing in its package`(@TempDir dir: File) {
+        val prefix = "com.xiaomi.analytics."
+        val old = zip(
+            File(dir, "old.apk"),
+            "classes.dex" to buildDex(listOf("Lcom/miui/App;", "Lcom/xiaomi/analytics/Analytics;")),
+        )
+        val nested = zip(
+            File(dir, "nested.apk"),
+            "classes.dex" to buildDex(listOf("Lcom/miui/App;")),
+            "classes2.dex" to buildDex(listOf("Lcom/xiaomi/analytics/internal/v1/Config;")),
+        )
+        val removed = zip(File(dir, "new.apk"), "classes.dex" to buildDex(listOf("Lcom/miui/App;", "Lcom/xiaomi/X;")))
+        val resources = zip(File(dir, "res.apk"), "resources.arsc" to ByteArray(1))
+        assertEquals(false, TargetPresence.isRemoved(listOf(old), prefix))
+        assertEquals(false, TargetPresence.isRemoved(listOf(nested), prefix), "subpackages count as present")
+        assertEquals(true, TargetPresence.isRemoved(listOf(removed), prefix))
+        assertEquals(true, TargetPresence.isRemoved(listOf(removed, resources), prefix))
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed, old), prefix), "a split still ships it")
+
+        // Shared libraries count as the app's code; one without dex proves nothing.
+        val cleanLib = zip(File(dir, "lib.jar"), "classes.dex" to buildDex(listOf("Lorg/lib/L;")))
+        val sdkLib = zip(File(dir, "sdk.jar"), "classes.dex" to buildDex(listOf("Lcom/xiaomi/analytics/A;")))
+        val strippedLib = zip(File(dir, "stripped.jar"), "META-INF/MANIFEST.MF" to ByteArray(1))
+        assertEquals(true, TargetPresence.isRemoved(listOf(removed), prefix, listOf(cleanLib)))
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed), prefix, listOf(cleanLib, sdkLib)))
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed), prefix, listOf(strippedLib)))
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed), prefix, listOf(File(dir, "gone.jar"))))
+
+        // Every doubt answers "not removed".
+        val missing = File(dir, "missing.apk")
+        val short = buildDex(listOf("Lcom/miui/App;"))
+        val truncated = zip(File(dir, "truncated.apk"), "classes.dex" to short.copyOf(short.size - 4))
+        assertEquals(false, TargetPresence.isRemoved(listOf(missing), prefix))
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed, missing), prefix))
+        assertEquals(false, TargetPresence.isRemoved(emptyList(), prefix))
+        assertEquals(false, TargetPresence.isRemoved(listOf(truncated), prefix))
+        assertEquals(false, TargetPresence.isRemoved(listOf(resources), prefix), "no code proves nothing")
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed), ""), "an unusable prefix proves nothing")
+        assertEquals(false, TargetPresence.isRemoved(listOf(removed), "com.é."), "an unusable prefix proves nothing")
     }
 
     /** [dex] with `Lcom/example/App;` renamed to `Lcom/example/Oth;` (same length), so offsets hold. */
