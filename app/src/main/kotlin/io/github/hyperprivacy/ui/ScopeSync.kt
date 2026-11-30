@@ -6,12 +6,12 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.scope.DeviceCoverage
+import io.github.hyperprivacy.core.scope.ScopeBatch
 import io.github.hyperprivacy.status.bootTimeMillis
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -50,6 +50,9 @@ internal data class ScopeUi(
  * enabled, so the gap is computed on resume and closed only when the user asks ([request]); nothing
  * is ever requested automatically.
  *
+ * Requests go through the module-wide [ScopeBroker], shared with tracker protection, so the two never
+ * replace each other's LSPosed notification; this class reports only its own share of each answer.
+ *
  * State is confined to [worker]; binder callbacks hop onto it. [service], [installed] and
  * [refreshApps] are called there too.
  */
@@ -57,6 +60,7 @@ internal class ScopeSync(
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
     private val rebootFlag: RebootFlag,
+    private val broker: ScopeBroker,
     private val service: () -> XposedService?,
     private val installed: () -> Set<String>?,
     private val refreshApps: () -> Unit,
@@ -68,7 +72,10 @@ internal class ScopeSync(
     override val messages: Flow<ScopeResult> = results.receiveAsFlow()
 
     private var missing: List<String> = emptyList()
-    private var pending: Request? = null
+
+    init {
+        broker.register(ScopeBroker.Client.CATALOG, onChange, ::onAnswer)
+    }
 
     /** Whether the LSPosed scope covers system_server; `null` while unknown (no service, binder error). */
     var systemInScope: Boolean? = null
@@ -78,7 +85,8 @@ internal class ScopeSync(
         get() = ScopeUi(
             missingApps = missing.count { it != Catalog.SYSTEM_SCOPE },
             systemMissing = Catalog.SYSTEM_SCOPE in missing,
-            requesting = pending != null,
+            // A request that timed out leaves the button back, so the user can ask again.
+            requesting = broker.awaiting(ScopeBroker.Client.CATALOG).isNotEmpty(),
         )
 
     /** Whether system_server was added to the scope since this boot started. */
@@ -110,52 +118,25 @@ internal class ScopeSync(
     }
 
     private fun requestNow() {
-        val target = service()
-        if (pending != null || missing.isEmpty() || target == null) return
-        val request = Request(missing)
-        pending = request
-        onChange()
-        runCatching { target.requestScope(request.packages, request) }
-            .onSuccess {
-                scope.launch(worker) {
-                    delay(REQUEST_TIMEOUT_MS)
-                    if (pending === request) finish(request, ScopeResult.NO_RESPONSE)
-                }
-            }
-            .onFailure { finish(request, ScopeResult.UNSUPPORTED) }
-    }
-
-    /** Only the first answer to a request is shown; later ones (per-package callbacks) just refresh. */
-    private fun finish(request: Request, result: ScopeResult) {
-        if (!request.answered) {
-            request.answered = true
-            results.trySend(result)
-        }
-        if (pending === request) pending = null
-        check()
+        if (missing.isEmpty() || service() == null) return
+        if (broker.awaiting(ScopeBroker.Client.CATALOG).isNotEmpty()) return
+        broker.request(ScopeBroker.Client.CATALOG, missing)
         onChange()
     }
 
-    private inner class Request(val packages: List<String>) : XposedService.OnScopeEventListener {
-        // Worker only.
-        var answered = false
-
-        override fun onScopeRequestApproved(approved: List<String>) {
-            scope.launch(worker) {
-                val system = Catalog.SYSTEM_SCOPE in approved
-                if (system) rebootFlag.mark()
-                finish(this@Request, if (system) ScopeResult.APPROVED_REBOOT else ScopeResult.APPROVED)
-            }
+    /**
+     * The catalog's share of one answered request: only the first answer is shown, and only while the
+     * request was still the one asking (a superseded request is shown only if it added something);
+     * later ones just refresh.
+     */
+    private fun onAnswer(part: ScopeBatch.Part, first: Boolean, result: ScopeResult) {
+        val system = Catalog.SYSTEM_SCOPE in part.approved
+        if (system) rebootFlag.mark()
+        val counts = part.current.isNotEmpty() || part.approved.isNotEmpty()
+        if (first && counts) {
+            results.trySend(if (system && result == ScopeResult.APPROVED) ScopeResult.APPROVED_REBOOT else result)
         }
-
-        override fun onScopeRequestFailed(message: String) {
-            scope.launch(worker) { finish(this@Request, ScopeResult.DENIED) }
-        }
-    }
-
-    private companion object {
-        /** LSPosed answers through a notification the user may take a while to open. */
-        const val REQUEST_TIMEOUT_MS = 60_000L
+        if (result != ScopeResult.NO_RESPONSE) check()
     }
 }
 

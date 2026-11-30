@@ -21,6 +21,7 @@ import io.github.hyperprivacy.trackers.TrackerStore
 import io.github.hyperprivacy.trackers.UserApp
 import io.github.hyperprivacy.ui.AppsModel
 import io.github.hyperprivacy.ui.PendingWrites
+import io.github.hyperprivacy.ui.ScopeBroker
 import io.github.hyperprivacy.ui.ScopeResult
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -61,6 +62,7 @@ internal class TrackerController(
     private val prefs: () -> SharedPreferences?,
     private val status: () -> StatusStore?,
     service: () -> XposedService?,
+    scopeBroker: ScopeBroker,
 ) : AppsModel {
     private val appContext = context.applicationContext
 
@@ -74,8 +76,7 @@ internal class TrackerController(
     private val pending = PendingWrites()
     private val publishRequests = Channel<Unit>(Channel.CONFLATED)
     private val scopes = ScopeRequests(
-        scope = scope,
-        worker = worker,
+        broker = scopeBroker,
         service = service,
         protection = ::protection,
         onChange = { publishRequests.trySend(Unit) },
@@ -179,9 +180,9 @@ internal class TrackerController(
                 pendingProtect.remove(packageName)
             } else if (on) {
                 runCatching { store.markDefaultsApplied(setOf(packageName)) }
-                scopes.request(packageName)
+                scopes.request(listOf(packageName))
             } else {
-                scopes.remove(packageName)
+                scopes.remove(listOf(packageName))
             }
             publish()
         }
@@ -214,7 +215,7 @@ internal class TrackerController(
     /** Asks LSPosed again for an app whose protection is on but which is not in the scope yet. */
     override fun retryScope(packageName: String) {
         scope.launch(worker) {
-            scopes.request(packageName)
+            scopes.request(listOf(packageName))
             publish()
         }
     }
