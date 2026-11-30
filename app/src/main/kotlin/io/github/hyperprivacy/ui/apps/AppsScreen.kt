@@ -70,6 +70,8 @@ internal fun AppsScreen(
     actions: AppsActions,
     modifier: Modifier = Modifier,
     selection: Set<String> = emptySet(),
+    /** The module state is not known yet: a restored [selection] is kept until it is. */
+    checking: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -80,9 +82,9 @@ internal fun AppsScreen(
     }
     val selectable = remember(shown, canEdit) { selectablePackages(shown, canEdit) }
     // Picked apps that a filter or search hides (or that can no longer be edited) leave the selection.
-    LaunchedEffect(selectable, selection, state.loaded) {
+    LaunchedEffect(selectable, selection, state.loaded, checking) {
         val stale = staleSelection(selection, selectable)
-        if (state.loaded && stale.isNotEmpty()) actions.onSelect(stale, false)
+        if (state.loaded && !checking && stale.isNotEmpty()) actions.onSelect(stale, false)
     }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -108,7 +110,7 @@ private fun AppsTopBar(
         selection.isNotEmpty() -> SelectionBar(
             state = state,
             selection = selection,
-            allSelected = selection.containsAll(selectable),
+            allSelected = selectable.isNotEmpty() && selection.containsAll(selectable),
             scrollBehavior = scrollBehavior,
             actions = actions,
             selectable = selectable,
@@ -145,8 +147,11 @@ private fun AppsList(
         state = listState,
         contentPadding = contentPadding,
     ) {
-        if (canEdit && scopeNeeded.isNotEmpty()) {
-            item(key = "scope") { ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) } }
+        // Always present, so the banner appearing grows this item instead of being pushed above the viewport.
+        item(key = "header") {
+            if (canEdit && scopeNeeded.isNotEmpty()) {
+                ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) }
+            }
         }
         if (!search.active) {
             item(key = "intro") { Intro() }
