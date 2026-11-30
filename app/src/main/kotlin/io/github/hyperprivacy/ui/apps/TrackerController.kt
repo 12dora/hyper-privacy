@@ -1,6 +1,5 @@
 package io.github.hyperprivacy.ui.apps
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -165,7 +164,14 @@ internal class TrackerController(
             writes.forEach { pendingProtect[it] = on }
             publish()
             val defaulted = ArrayList<String>()
-            val written = commitProtection(target, writes, on, defaulted)
+            val written = target.commitProtection(
+                writes = writes,
+                on = on,
+                pending = pending,
+                result = { detected[it]?.result ?: AppScan(emptySet()) },
+                defaultsApplied = store::defaultsApplied,
+                defaulted = defaulted,
+            )
             if (!written) {
                 writes.forEach { pendingProtect.remove(it) }
             } else if (on) {
@@ -177,39 +183,6 @@ internal class TrackerController(
             publish()
         }
     }
-
-    /**
-     * Writes the scan results of [writes] (on) or removes them (off) in one editor and one commit;
-     * apps protected for the first time also get the default settings, and are added to [defaulted].
-     * Committed synchronously (on the worker): the scope follows only a write known to have landed.
-     * KTX edit(commit = true) drops commit()'s result, which is what decides here.
-     */
-    @SuppressLint("UseKtx")
-    private fun commitProtection(
-        target: SharedPreferences,
-        writes: List<String>,
-        on: Boolean,
-        defaulted: MutableList<String>,
-    ): Boolean = runCatching {
-        val editor = target.edit()
-        if (on) {
-            // Switch writes still on their way count as set.
-            val raw = pending.overlay(target.all)
-            val defaults = AppDefaults.read(raw)
-            writes.forEach { pkg ->
-                val result = detected[pkg]?.result ?: AppScan(emptySet())
-                editor.putScanResult(pkg, result)
-                // Once per app, the first time it is protected.
-                if (!store.defaultsApplied(pkg)) {
-                    defaults.applyTo(raw, pkg, result.ids).forEach(editor::putBoolean)
-                    defaulted += pkg
-                }
-            }
-        } else {
-            writes.forEach { editor.removeScanResult(it) }
-        }
-        editor.commit()
-    }.getOrDefault(false)
 
     /**
      * Whether protection is on for [packageName]: a write made here and not yet seen in the
@@ -234,9 +207,6 @@ internal class TrackerController(
             }
         }
     }
-
-    /** Asks LSPosed again for an app whose protection is on but which is not in the scope yet. */
-    override fun retryScope(packageName: String) = requestScope(listOf(packageName))
 
     override fun requestScope(packages: Collection<String>) {
         scope.launch(worker) {
@@ -379,19 +349,6 @@ private fun updateStoredResult(prefs: SharedPreferences, pending: PendingWrites,
             defaults.forEach(::putBoolean)
         }
     }
-}
-
-/** The remote copy of one scan result, read by the hooks of a protected [packageName]. */
-private fun SharedPreferences.Editor.putScanResult(packageName: String, result: AppScan) {
-    putString(TrackerProtection.protectKey(packageName), TrackerProtection.encodeDetected(result.ids))
-    val origin = result.hints.encode()
-    val originKey = TrackerOrigin.originKey(packageName)
-    if (origin.isEmpty()) remove(originKey) else putString(originKey, origin)
-}
-
-private fun SharedPreferences.Editor.removeScanResult(packageName: String) {
-    remove(TrackerProtection.protectKey(packageName))
-    remove(TrackerOrigin.originKey(packageName))
 }
 
 /** Builds [UserAppUi] rows from one preferences snapshot. */
