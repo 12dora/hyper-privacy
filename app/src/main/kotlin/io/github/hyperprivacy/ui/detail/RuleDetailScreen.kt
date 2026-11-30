@@ -53,6 +53,7 @@ import io.github.hyperprivacy.ui.components.AppIcon
 import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.components.BackButton
 import io.github.hyperprivacy.ui.components.HealthBadge
+import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.MonoText
 import io.github.hyperprivacy.ui.components.SectionHeader
 import io.github.hyperprivacy.ui.components.SingleCard
