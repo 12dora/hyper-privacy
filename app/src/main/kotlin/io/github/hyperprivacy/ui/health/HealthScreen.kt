@@ -78,11 +78,11 @@ internal fun HealthScreen(
             )
         },
     ) { inner ->
-        val issues = state.rules.filter { it.attention != null }
+        val notes = state.rules.filter { it.note != null }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(inner)) {
-            item(key = "summary") { Summary(issues.size) }
+            item(key = "summary") { Summary(state.rules.count { it.attention != null }) }
             ISSUE_ORDER.forEach { health ->
-                issueSection(health, issues.filter { it.attention == health }, onOpenRule)
+                issueSection(health, notes.filter { it.note == health }, onOpenRule)
             }
             suspectedSection(state.suspected)
             item(key = "export-gap") { SectionHeader(stringResource(R.string.settings_diagnostics)) }

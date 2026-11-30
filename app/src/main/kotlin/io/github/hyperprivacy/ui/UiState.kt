@@ -27,9 +27,16 @@ internal enum class ModuleState(val canEdit: Boolean) {
     ACTIVE(canEdit = true),
 }
 
-/** Health states the user should look at; the rest (including NOT_APPLICABLE) are fine or informational. */
+/**
+ * Health states the user can act on; only these are counted on Home. [Health.NEEDS_REVIEW] clears
+ * itself once the updated app runs, and the rest (including NOT_APPLICABLE) are fine or informational.
+ */
 internal val Health.needsAttention: Boolean
-    get() = this == Health.BROKEN || this == Health.NEEDS_REVIEW || this == Health.IDLE
+    get() = this == Health.BROKEN || this == Health.IDLE
+
+/** Health states worth a label on a rule: the actionable ones plus the self-clearing pending check. */
+internal val Health.hasNote: Boolean
+    get() = needsAttention || this == Health.NEEDS_REVIEW
 
 /** Status of one rule in one target app. */
 @Immutable
@@ -58,6 +65,9 @@ internal data class RuleItem(
 
     /** Only an enabled rule can need attention: a switched-off rule has nothing to fix. */
     val attention: Health? get() = health.takeIf { enabled && it.needsAttention }
+
+    /** The health label to show for this rule: [attention], or the passive pending check. */
+    val note: Health? get() = health.takeIf { enabled && it.hasNote }
 }
 
 /** The part of a rule row that says which app(s) it belongs to. */
@@ -73,6 +83,9 @@ internal sealed interface RowMeta {
 @Immutable
 internal data class RuleEntry(val item: RuleItem, val meta: RowMeta, val health: Health) {
     val attention: Health? get() = health.takeIf { item.enabled && it.needsAttention }
+
+    /** The health label to show in the row: [attention], or the passive pending check. */
+    val note: Health? get() = health.takeIf { item.enabled && it.hasNote }
 }
 
 /** All rules of one category. */
@@ -100,8 +113,8 @@ internal data class AppSummary(
 
 /** What the Home attention entry summarises. Empty means the entry is hidden. */
 @Immutable
-internal data class Attention(val broken: Int = 0, val review: Int = 0, val idle: Int = 0, val suspected: Int = 0) {
-    val rules: Int get() = broken + review + idle
+internal data class Attention(val broken: Int = 0, val idle: Int = 0, val suspected: Int = 0) {
+    val rules: Int get() = broken + idle
     val isEmpty: Boolean get() = rules == 0 && suspected == 0
 }
 

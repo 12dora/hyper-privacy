@@ -61,8 +61,8 @@ import io.github.hyperprivacy.ui.components.labelRes
 import io.github.hyperprivacy.ui.components.listPadding
 import io.github.hyperprivacy.ui.components.tint
 import io.github.hyperprivacy.ui.components.titleRes
+import io.github.hyperprivacy.ui.hasNote
 import io.github.hyperprivacy.ui.home.statusText
-import io.github.hyperprivacy.ui.needsAttention
 import io.github.hyperprivacy.ui.sampleItem
 
 private const val EXPANDED_ROTATION = 180f
@@ -115,7 +115,7 @@ private fun LazyListScope.detailItems(
     val rule = item.rule
     item(key = "header") { Header(rule) }
     item(key = "enable") { EnableCard(item, module, onToggle) }
-    item.attention?.let { health -> item(key = "health") { HealthCard(health) } }
+    item.note?.let { health -> item(key = "health") { HealthCard(health) } }
     rule.impact?.let { impact ->
         item(key = "impact-title") { SectionHeader(stringResource(R.string.detail_section_impact)) }
         item(key = "impact") {
@@ -239,7 +239,7 @@ private fun ShowAllRow(count: Int, onClick: () -> Unit) {
     )
 }
 
-/** Why the rule needs attention, in one sentence, right under its switch. */
+/** The rule's health note, in one sentence, right under its switch. */
 @Composable
 private fun HealthCard(health: Health) {
     val colors = MaterialTheme.colorScheme
@@ -286,7 +286,7 @@ private fun AppRow(app: AppStatus, ruleEnabled: Boolean) {
         AppIcon(app.packageName, Dimens.AppIcon)
         Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (ruleEnabled) {
-            val issue = app.health.takeIf { it.needsAttention }
+            val issue = app.health.takeIf { it.hasNote }
             Text(
                 text = issue?.let { stringResource(it.labelRes()) } ?: statusText(app.health, app.status, app.hits),
                 style = MaterialTheme.typography.labelMedium,
