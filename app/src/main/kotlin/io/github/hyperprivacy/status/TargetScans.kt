@@ -140,9 +140,8 @@ internal class TargetScans(
         }
 
         /** Whether the framework (boot class path) ships [className]; such a class is never the app's. */
-        fun isBootClass(className: String): Boolean =
-            runCatching { Class.forName(className, false, null) }.isSuccess ||
-                runCatching { Class.forName(className, false, ClassLoader.getSystemClassLoader()) }.isSuccess
+        fun isBootClass(className: String): Boolean = runCatching { Class.forName(className, false, null) }.isSuccess ||
+            runCatching { Class.forName(className, false, ClassLoader.getSystemClassLoader()) }.isSuccess
 
         /** [packageName]'s build, APKs and shared libraries; `null` when not installed or unreadable. */
         private fun installedCode(pm: PackageManager, packageName: String): InstalledCode? = runCatching {
