@@ -1,6 +1,7 @@
 package io.github.hyperprivacy.xposed
 
 import io.github.hyperprivacy.core.method.DefaultReturn
+import io.github.hyperprivacy.core.method.MethodSelection
 import io.github.hyperprivacy.core.method.Replacement
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.core.rule.RulePayload
@@ -15,6 +16,8 @@ import java.lang.reflect.Modifier
  * is loaded without running its static initialiser, and a method is hooked only if its name, the
  * rule's pinned signature ([RulePayload.Method.shape]) and a type-correct replacement value
  * ([DefaultReturn.isValidFor]) all agree; anything else is left alone (the rule just stays off).
+ * A rule located by renamed identifiers ([RulePayload.Method.needsUniqueMatch]) hooks only when
+ * exactly one method matches.
  *
  * Java methods are hooked regardless of the switch and consult it per call, so toggling takes
  * effect live. Native methods are different: they are hooked only after the library binding them
@@ -35,7 +38,19 @@ internal class MethodGuard(private val env: GuardEnv) {
             log.warn("${rule.id}: class ${payload.className} not found in $packageName")
             return 0
         }
-        val targets = type.declaredMethods.filter { it.isCandidate(payload) }.mapNotNull { method ->
+        val candidates = type.declaredMethods.filter { it.isCandidate(payload) }
+        val chosen = when (val selection = MethodSelection.of(candidates, payload.needsUniqueMatch)) {
+            is MethodSelection.Ambiguous -> {
+                log.warn(
+                    "${rule.id}: ${selection.count} methods of ${payload.className} match the renamed signature " +
+                        "in $packageName; none hooked",
+                )
+                return 0
+            }
+
+            is MethodSelection.Hook -> selection.targets
+        }
+        val targets = chosen.mapNotNull { method ->
             val replacement = DefaultReturn.forType(method.returnType, payload.allowNullReturn) as? Replacement.Return
             when {
                 replacement == null -> null
@@ -103,8 +118,8 @@ internal class MethodGuard(private val env: GuardEnv) {
     }
 
     private fun Method.isCandidate(payload: RulePayload.Method): Boolean =
-        payload.method.matches(name) && !isBridge && !isSynthetic && !Modifier.isAbstract(modifiers) &&
-            payload.shape.accepts(parameterTypes.map { it.name }, returnType.name)
+        !isBridge && !isSynthetic && !Modifier.isAbstract(modifiers) &&
+            payload.matches(name, parameterTypes.map { it.name }, returnType.name)
 
     companion object {
         /** [install] found only native targets while the rule was off; nothing to report until a restart. */
