@@ -162,7 +162,7 @@ public sealed interface RulePayload {
         val needsUniqueMatch: Boolean get() = method.isObfuscated || shape.hasObfuscatedTypes
 
         /** Whether a method of this name, parameter and return type is a target. */
-        fun matches(name: String, paramNames: List<String>, returnName: String): Boolean =
+        public fun matches(name: String, paramNames: List<String>, returnName: String): Boolean =
             method.matches(name) && shape.accepts(paramNames, returnName)
 
         init {

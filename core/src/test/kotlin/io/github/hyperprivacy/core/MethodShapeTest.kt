@@ -58,7 +58,8 @@ class MethodShapeTest {
     @Test
     fun `selection hooks a lone renamed candidate and refuses several`() {
         assertEquals(MethodSelection.Hook(listOf("a")), MethodSelection.of(listOf("a"), requireUnique = true))
-        assertEquals(MethodSelection.Hook(emptyList<String>()), MethodSelection.of(emptyList<String>(), requireUnique = true))
+        val none = emptyList<String>()
+        assertEquals(MethodSelection.Hook(none), MethodSelection.of(none, requireUnique = true))
         assertEquals(MethodSelection.Ambiguous(2), MethodSelection.of(listOf("a", "b"), requireUnique = true))
         val two = listOf("a", "b")
         assertEquals(MethodSelection.Hook(two), MethodSelection.of(two, requireUnique = false))
