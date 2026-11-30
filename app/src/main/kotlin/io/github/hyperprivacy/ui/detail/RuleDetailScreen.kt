@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.health.Health
+import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.ui.AppStatus
 import io.github.hyperprivacy.ui.Dimens
@@ -49,6 +51,7 @@ import io.github.hyperprivacy.ui.LocalLanguageTag
 import io.github.hyperprivacy.ui.ModuleState
 import io.github.hyperprivacy.ui.RuleItem
 import io.github.hyperprivacy.ui.components.AppIcon
+import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.components.BackButton
 import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.MonoText
@@ -283,7 +286,18 @@ private fun AppRow(app: AppStatus, ruleEnabled: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(app.packageName, Dimens.AppIcon)
+        if (app.packageName == Catalog.SYSTEM_SCOPE) {
+            // system_server is not an app: no package icon, the System badge instead.
+            val colors = MaterialTheme.colorScheme
+            IconBadge(
+                AppIcons.System,
+                colors.secondaryContainer,
+                colors.onSecondaryContainer,
+                Modifier.size(Dimens.AppIcon),
+            )
+        } else {
+            AppIcon(app.packageName, Dimens.AppIcon)
+        }
         Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (ruleEnabled) {
             val issue = app.health.takeIf { it.needsAttention }

@@ -37,19 +37,18 @@ public object TargetPresence {
     }
 
     /**
-     * Whether [apks] (base APK first, then splits) provably contain no type under [prefix]: true
-     * only when [DexScanner] read every dex of every APK in full and found none. An unreadable
-     * APK, a bound reached, malformed dex, a prefix the matcher cannot use or any other failure
-     * answers false.
+     * Whether [apks] (base APK first, then splits) and the app's shared [libraries] (each a jar or
+     * APK of its own) provably contain no type under [prefix]: true only when [DexScanner] read
+     * every dex of every file in full and found none. An unreadable file, a library without dex
+     * (its code compiled elsewhere), a bound reached, malformed dex, a prefix the matcher cannot use
+     * or any other failure answers false.
      */
     // A corrupt APK must never crash the caller; any failure means "cannot tell", i.e. not removed.
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
-    public fun isRemoved(apks: List<File>, prefix: String): Boolean = try {
+    public fun isRemoved(apks: List<File>, prefix: String, libraries: List<File> = emptyList()): Boolean = try {
         val matcher = CodePrefixMatcher(listOf(prefix to OWNER))
-        if (matcher.isEmpty) {
-            false
-        } else {
-            val scan = DexScanner.scanApksDetailed(apks, matcher)
+        !matcher.isEmpty && (listOf(apks) + libraries.map { listOf(it) }).all { files ->
+            val scan = DexScanner.scanApksDetailed(files, matcher)
             scan.complete && scan.ids.isEmpty()
         }
     } catch (_: Exception) {

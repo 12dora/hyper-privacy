@@ -166,10 +166,28 @@ class RuleHealthTest {
         ),
         Case("removed but hooked this boot", m, h.copy(targetRemoved = true), Health.OK),
         Case(
-            "removed, stale miss is just not run",
+            "removed stays not applicable after a reboot",
             m,
             h.copy(ruleState = MISSED, ruleReportedAt = boot - 1, lastProcessSeenAt = boot - 1, targetRemoved = true),
-            Health.NOT_RUN,
+            na,
+        ),
+        Case(
+            "removed beats a pending review",
+            m,
+            h.copy(
+                onSurveyedDevice = false,
+                currentVersionCode = 101,
+                ruleReportedAt = boot - 1,
+                lastProcessSeenAt = boot - 1,
+                targetRemoved = true,
+            ),
+            na,
+        ),
+        Case(
+            "removed, but active this boot with a new version: the live report wins",
+            m,
+            h.copy(currentVersionCode = 101, targetRemoved = true),
+            Health.NEEDS_REVIEW,
         ),
         Case(
             "not installed beats removed",
@@ -338,6 +356,7 @@ class RuleHealthTest {
         assertEquals(Health.NOT_INSTALLED, Health.worst(emptyList()))
         assertEquals(Health.OK, Health.worst(listOf(Health.NOT_INSTALLED, Health.NOT_RUN, Health.OK)))
         assertEquals(Health.IDLE, Health.worst(listOf(Health.OK, Health.IDLE)))
+        assertEquals(Health.IDLE, Health.worst(listOf(Health.NEEDS_REVIEW, Health.IDLE)))
         assertEquals(Health.BROKEN, Health.worst(Health.entries))
         assertEquals(Health.OK, Health.worst(listOf(Health.NOT_APPLICABLE, Health.OK, Health.NOT_APPLICABLE)))
         assertEquals(Health.NOT_RUN, Health.worst(listOf(Health.NOT_APPLICABLE, Health.NOT_RUN)))
@@ -348,8 +367,8 @@ class RuleHealthTest {
     fun `ui order of states`() {
         val expected = listOf(
             Health.BROKEN,
-            Health.NEEDS_REVIEW,
             Health.IDLE,
+            Health.NEEDS_REVIEW,
             Health.OK,
             Health.NOT_RUN,
             Health.NOT_APPLICABLE,

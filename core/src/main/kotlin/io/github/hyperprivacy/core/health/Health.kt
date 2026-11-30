@@ -1,9 +1,10 @@
 package io.github.hyperprivacy.core.health
 
 /**
- * Whether a rule still matches its target app, from most to least urgent. Declaration order is
- * the aggregation order: across a rule's packages the first (most urgent) state wins, so a rule
- * that is [OK] in one app and [NOT_APPLICABLE] in another is [OK] overall.
+ * Whether a rule still matches its target app, from most to least urgent: states the user can act
+ * on ([BROKEN], [IDLE]) come before [NEEDS_REVIEW], which settles itself once the app runs.
+ * Declaration order is the aggregation order: across a rule's packages the first (most urgent)
+ * state wins, so a rule that is [OK] in one app and [NOT_APPLICABLE] in another is [OK] overall.
  */
 public enum class Health {
     /**
@@ -13,15 +14,15 @@ public enum class Health {
      */
     BROKEN,
 
+    /** Hooked and running, but nothing blocked for [RuleHealth.IDLE_DAYS] days: the channel may have moved. */
+    IDLE,
+
     /**
      * The app version differs from the reference (the surveyed baseline on the surveyed device,
      * else the version the rule was last active with here) and the rule has not been active with
      * this version here yet; the rule may need re-checking.
      */
     NEEDS_REVIEW,
-
-    /** Hooked and running, but nothing blocked for [RuleHealth.IDLE_DAYS] days: the channel may have moved. */
-    IDLE,
 
     /** Hooked; nothing suggests the rule is stale. */
     OK,
