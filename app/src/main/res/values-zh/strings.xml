@@ -49,9 +49,6 @@
     <plurals name="attention_broken">
         <item quantity="other">%1$d 项已失效</item>
     </plurals>
-    <plurals name="attention_review">
-        <item quantity="other">%1$d 项待复核</item>
-    </plurals>
     <plurals name="attention_idle">
         <item quantity="other">%1$d 项长期无拦截</item>
     </plurals>
@@ -113,14 +110,14 @@
 
     <!-- 规则健康 -->
     <string name="health_broken">已失效</string>
-    <string name="health_review">待复核</string>
+    <string name="health_review">待验证</string>
     <string name="health_idle">长期无拦截</string>
     <string name="health_ok">正常</string>
     <string name="health_not_run">未运行</string>
     <string name="health_not_applicable">不适用</string>
     <string name="health_not_installed">未安装</string>
     <string name="health_broken_desc">应用接口已变化，规则未能生效</string>
-    <string name="health_review_desc">应用已更新，规则可能需要复核</string>
+    <string name="health_review_desc">应用已更新，下次运行时自动验证</string>
     <string name="health_idle_desc">长期没有拦截记录，上报方式可能已变化</string>
     <string name="health_title">规则健康</string>
     <string name="health_all_ok">未发现问题</string>
@@ -192,7 +189,7 @@
     <string name="settings_self_hide">对其他应用隐藏本模块</string>
     <string name="settings_self_hide_summary">对第三方应用隐藏本模块</string>
     <string name="settings_diagnostics">诊断</string>
-    <string name="settings_health_summary">查看失效或待复核的规则</string>
+    <string name="settings_health_summary">查看已失效与待验证的规则</string>
     <string name="settings_diag_mode">诊断模式</string>
     <string name="settings_diag_mode_summary">记录应用的网络请求，用于发现新的上报通道</string>
     <string name="settings_endpoints">已发现的端点</string>

@@ -2,6 +2,9 @@ package io.github.hyperprivacy.ui.components
 
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -63,7 +66,7 @@ internal fun Health.labelRes(): Int = when (this) {
     Health.NOT_INSTALLED -> R.string.health_not_installed
 }
 
-/** One-sentence explanation for the states that need attention; `null` for the others. */
+/** One-sentence explanation for the states shown with a note; `null` for the others. */
 @StringRes
 internal fun Health.descriptionRes(): Int? = when (this) {
     Health.BROKEN -> R.string.health_broken_desc
@@ -72,10 +75,24 @@ internal fun Health.descriptionRes(): Int? = when (this) {
     else -> null
 }
 
-/** Error red only for a rule that stopped working; the softer states use the tertiary accent. */
+/** Leading badge of a health note: a warning, red when broken; the passive pending check gets a neutral info mark. */
 @Composable
-internal fun Health.tint(): Color = if (this == Health.BROKEN) {
-    MaterialTheme.colorScheme.error
-} else {
-    MaterialTheme.colorScheme.tertiary
+internal fun HealthBadge(health: Health) {
+    val colors = MaterialTheme.colorScheme
+    when (health) {
+        Health.BROKEN -> IconBadge(Icons.Outlined.Warning, colors.errorContainer, colors.onErrorContainer)
+        Health.NEEDS_REVIEW -> IconBadge(Icons.Outlined.Info, colors.surfaceVariant, colors.onSurfaceVariant)
+        else -> IconBadge(Icons.Outlined.Warning, colors.tertiaryContainer, colors.onTertiaryContainer)
+    }
+}
+
+/**
+ * Error red only for a rule that stopped working; the states to act on use the tertiary accent, and
+ * the self-clearing pending check stays neutral.
+ */
+@Composable
+internal fun Health.tint(): Color = when (this) {
+    Health.BROKEN -> MaterialTheme.colorScheme.error
+    Health.NEEDS_REVIEW -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.tertiary
 }

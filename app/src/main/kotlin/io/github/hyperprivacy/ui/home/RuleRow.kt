@@ -40,7 +40,7 @@ import io.github.hyperprivacy.ui.sampleEntries
 /**
  * One rule, 56dp minimum: tapping the text opens the details, the switch toggles the rule.
  * No numbers here: activity lives in the detail page. The summary line turns into a short tinted
- * health note only when an enabled rule needs attention, so a healthy list stays quiet.
+ * health note only when an enabled rule has one, so a healthy list stays quiet.
  */
 @Composable
 internal fun RuleRow(
@@ -53,7 +53,7 @@ internal fun RuleRow(
     val rule = entry.item.rule
     val tag = LocalLanguageTag.current
     val title = rule.title.resolve(tag)
-    val attention = entry.attention
+    val note = entry.note
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             modifier = Modifier
@@ -69,7 +69,7 @@ internal fun RuleRow(
         ) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // A declared side effect gets a small marker, so the trade-off shows without opening the rule.
-            val impact = attention == null && rule.impact != null
+            val impact = note == null && rule.impact != null
             Row(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.Tiny),
                 verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +85,7 @@ internal fun RuleRow(
                 Text(
                     text = summaryLine(entry),
                     style = MaterialTheme.typography.bodySmall,
-                    color = attention?.tint() ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = note?.tint() ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     // Copy is length-gated in CatalogCopyTest to fit one line; two lines are only a safety net.
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -114,10 +114,10 @@ private fun summaryLine(entry: RuleEntry): String {
         is RowMeta.App -> meta.label.takeUnless { it == rule.title.resolve(tag) }
         is RowMeta.Apps -> appCountString(meta.count)
     }
-    val text = entry.attention?.let { stringResource(it.labelRes()) }
+    val text = entry.note?.let { stringResource(it.labelRes()) }
         ?: rule.impact?.let { stringResource(R.string.rule_impact, it.resolve(tag)) }
         ?: rule.summary.resolve(tag)
-    val parts = if (entry.attention != null) listOfNotNull(text, meta) else listOfNotNull(meta, text)
+    val parts = if (entry.note != null) listOfNotNull(text, meta) else listOfNotNull(meta, text)
     return parts.joinToString(stringResource(R.string.common_separator))
 }
 

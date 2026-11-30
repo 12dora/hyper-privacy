@@ -38,7 +38,6 @@ internal fun attentionOf(items: List<RuleItem>, suspected: Int): Attention {
     val issues = items.mapNotNull { it.attention }
     return Attention(
         broken = issues.count { it == Health.BROKEN },
-        review = issues.count { it == Health.NEEDS_REVIEW },
         idle = issues.count { it == Health.IDLE },
         suspected = suspected,
     )

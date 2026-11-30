@@ -14,7 +14,7 @@ private const val SAMPLE_HITS = 42L
 private const val HOUR_MILLIS = 3_600_000L
 
 private val sampleApps = listOf(
-    AppStatus("com.example.store", "应用商店", DisplayStatus.ACTIVE, STORE_HITS, Health.OK),
+    AppStatus("com.example.store", "应用商店", DisplayStatus.ACTIVE, STORE_HITS, Health.BROKEN),
     AppStatus("com.example.themes", "主题商店", DisplayStatus.NOT_RUN, 0, Health.NEEDS_REVIEW),
 )
 
@@ -51,13 +51,13 @@ private val sampleRules = listOf(
 )
 
 private val sampleItems = listOf(
-    RuleItem(sampleRules[0], true, DisplayStatus.ACTIVE, STORE_HITS, sampleApps.take(1), Health.OK),
+    RuleItem(sampleRules[0], true, DisplayStatus.ACTIVE, STORE_HITS, sampleApps.take(1), Health.BROKEN),
     RuleItem(sampleRules[1], true, DisplayStatus.ACTIVE, 0, sampleApps, Health.NEEDS_REVIEW),
     RuleItem(sampleRules[2], false, DisplayStatus.NOT_RUN, 0, sampleApps.take(1), Health.NOT_RUN),
 )
 
 internal fun sampleEntries(): List<RuleEntry> = listOf(
-    RuleEntry(sampleItems[0], RowMeta.App("应用商店"), Health.OK),
+    RuleEntry(sampleItems[0], RowMeta.App("应用商店"), Health.BROKEN),
     RuleEntry(sampleItems[1], RowMeta.Apps(2), Health.NEEDS_REVIEW),
     RuleEntry(sampleItems[2], RowMeta.None, Health.NOT_RUN),
 )
