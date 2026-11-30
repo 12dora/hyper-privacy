@@ -117,9 +117,20 @@ internal class MethodGuard(private val env: GuardEnv) {
         }
     }
 
-    private fun Method.isCandidate(payload: RulePayload.Method): Boolean =
-        !isBridge && !isSynthetic && !Modifier.isAbstract(modifiers) &&
-            payload.matches(name, parameterTypes.map { it.name }, returnType.name)
+    /**
+     * Name first: parameter and return types are resolved (which may load classes) only for
+     * methods whose name matches and only when the rule pins a signature, so an unrelated method
+     * with an unloadable type cannot abort the rule.
+     */
+    private fun Method.isCandidate(payload: RulePayload.Method): Boolean {
+        if (!payload.method.matches(name) || isBridge || isSynthetic || Modifier.isAbstract(modifiers)) return false
+        if (payload.params == null && payload.returns == null) return true
+        return try {
+            payload.shape.accepts(parameterTypes.map { it.name }, returnType.name)
+        } catch (_: LinkageError) {
+            false
+        }
+    }
 
     companion object {
         /** [install] found only native targets while the rule was off; nothing to report until a restart. */
