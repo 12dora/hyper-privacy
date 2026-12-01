@@ -265,7 +265,7 @@ private fun SearchPage(
  * The one collector of scope request outcomes (Home's and Apps', merged per answer by the broker):
  * each is shown once, on the snackbar host of the page in front (Overview, or the Apps list and app
  * pages). On a page without one it waits [SCOPE_MESSAGE_WAIT_MS] for the user to reach one, then is
- * dropped; a shown one is withdrawn after [SCOPE_MESSAGE_SHOW_MS], so none sits on a host whose page
+ * dropped; a shown one is withdrawn after [LONG_SNACKBAR_MS], so none sits on a host whose page
  * was left, to pop up later.
  */
 @Composable
@@ -286,7 +286,7 @@ private fun ScopeMessages(shell: Shell) {
         host.currentSnackbarData?.dismiss()
         // On the shell's scope: clearing `pending` restarts this effect, which must not cancel the snackbar.
         shell.scope.launch {
-            withTimeoutOrNull(SCOPE_MESSAGE_SHOW_MS) {
+            withTimeoutOrNull(LONG_SNACKBAR_MS) {
                 host.showSnackbar(resources.getString(result.messageRes()), duration = SnackbarDuration.Long)
             }
         }
@@ -308,8 +308,11 @@ private fun Shell.scopeHost(): SnackbarHostState? {
 /** How long an outcome waits for a page that can show it. */
 private const val SCOPE_MESSAGE_WAIT_MS = 10_000L
 
-/** A little over [SnackbarDuration.Long], which ends it on a page still in front. */
-private const val SCOPE_MESSAGE_SHOW_MS = 10_500L
+/**
+ * How long a [SnackbarDuration.Long] snackbar is left on a shell host: a little over its own
+ * duration, which ends it on a page still in front; on a page left meanwhile it is withdrawn.
+ */
+internal const val LONG_SNACKBAR_MS = 10_500L
 
 internal fun ScopeResult.messageRes(): Int = when (this) {
     ScopeResult.APPROVED -> R.string.scope_approved

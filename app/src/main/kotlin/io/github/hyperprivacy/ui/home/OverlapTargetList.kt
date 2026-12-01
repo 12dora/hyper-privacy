@@ -30,7 +30,6 @@ import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.tracker.Trackers
 import io.github.hyperprivacy.ui.Dimens
 import io.github.hyperprivacy.ui.LocalLanguageTag
-import io.github.hyperprivacy.ui.SUSPECT_PREFIX
 import io.github.hyperprivacy.ui.components.MonoText
 
 /** Apps listed before "show all"; a declared scope can name many. */
@@ -109,8 +108,8 @@ private fun optionName(id: String, language: String): String = when {
 
     id == OverlapTarget.HIDE_SELF -> stringResource(R.string.settings_self_hide)
 
-    id.startsWith(SUSPECT_PREFIX) ->
-        stringResource(R.string.sdk_suspect_title) + " " + id.removePrefix(SUSPECT_PREFIX).trimEnd('.')
+    id.startsWith(OverlapTarget.SUSPECT_PREFIX) ->
+        stringResource(R.string.sdk_suspect_title) + " " + id.removePrefix(OverlapTarget.SUSPECT_PREFIX).trimEnd('.')
 
     else -> Trackers.byId(id)?.displayName?.resolve(language)
         ?: Catalog.protectedAppRules.firstOrNull { it.id == id }?.title?.resolve(language)

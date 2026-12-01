@@ -1,14 +1,12 @@
 package io.github.hyperprivacy.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.hyperprivacy.conflict.ModuleScanner
 import io.github.hyperprivacy.core.conflict.DeclaredScope
 import io.github.hyperprivacy.core.conflict.OverlapArea
 import io.github.hyperprivacy.core.conflict.OverlapHit
-import io.github.hyperprivacy.core.system.AppListConfig
+import io.github.hyperprivacy.core.conflict.SwitchOff
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,15 +14,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * What [ConflictController.disableAppListHiding] switched off, so the user can take it back exactly:
- * the hide keys that were on, and the stored self-hiding value (`null`: not stored, the default).
- */
-internal class AppListRestore(val hiddenFrom: Set<String>, val selfHide: Boolean?)
-
-/**
  * The Home hint about other Xposed modules that overlap with this one ([ModuleScanner]), and its
- * one action: turning off this module's own app-list hiding. Other modules are only ever read,
- * never changed. Scanning runs on [Dispatchers.IO]; state is confined to [worker].
+ * one action: turning off what of this module conflicts with one of them ([turnOff]). Other
+ * modules are only ever read, never changed. Scanning runs on [Dispatchers.IO]; state is confined to [worker].
  *
  * A dismissed hint stays dismissed for the modules and areas it named (stored locally, never in
  * the remote preferences); a module that appears later, or a known one found doing more, raises it
@@ -35,8 +27,8 @@ internal class ConflictController(
     context: Context,
     private val scope: CoroutineScope,
     private val worker: CoroutineDispatcher,
-    private val prefs: () -> SharedPreferences?,
-    private val pendingWrites: PendingWrites,
+    /** The preference writes of [turnOff] and [restore]. */
+    private val writes: ConflictWrites,
     private val onChange: () -> Unit,
 ) : ConflictModel {
     private val appContext = context.applicationContext
@@ -100,22 +92,31 @@ internal class ConflictController(
     override fun loadScopes() {
         scope.launch(worker) {
             scopesWanted = true
-            scopes = scanner.scopesOf(hits)
+            val asked = hits
+            val loaded = scanner.scopesOf(asked)
+            // A scan finished meanwhile and read the scopes of what it found: those are newer.
+            scopes = if (hits == asked) {
+                loaded
+            } else {
+                hits.mapNotNull { hit ->
+                    (scopes[hit.packageName] ?: loaded[hit.packageName])?.let { hit.packageName to it }
+                }.toMap()
+            }
             onChange()
         }
     }
 
-    /** The hint to show, or `null`; [appListHidingOn] is whether this module hides apps right now. */
-    fun ui(appListHidingOn: Boolean): ConflictUi? {
+    /** The hint to show, or `null`. */
+    fun ui(): ConflictUi? {
         val seen = dismissed()
         val visible = modules().map { module ->
             module.copy(areas = module.areas.filter { dismissKey(module.packageName, it) !in seen })
         }
-        return ConflictUi.of(visible, appListHidingOn)
+        return ConflictUi.of(visible)
     }
 
     /** Every overlapping module, dismissed ones included, or `null` when there is none. */
-    fun all(appListHidingOn: Boolean): ConflictUi? = ConflictUi.of(modules(), appListHidingOn)
+    fun all(): ConflictUi? = ConflictUi.of(modules())
 
     /** Whether a module and area found now is dismissed from the hint (older or stale entries do not count). */
     val anyDismissed: Boolean
@@ -125,58 +126,18 @@ internal class ConflictController(
         }
 
     private fun modules(): List<ConflictModule> = hits.map {
-        ConflictModule(it.packageName, it.label, it.areas.toList(), scopes[it.packageName] ?: DeclaredScope.Unknown)
+        val scope = scopes[it.packageName]
+        ConflictModule(it.packageName, it.label, it.areas.toList(), scope ?: DeclaredScope.Unknown, scope != null)
     }
 
-    /** Turns off every app-list hiding setting of this module; the result undoes it ([restoreAppListHiding]). */
-    override suspend fun disableAppListHiding(): AppListRestore? = withContext(worker) {
-        val target = prefs() ?: return@withContext null
-        val raw = runCatching { target.all }.getOrNull() ?: return@withContext null
-        val hidden = raw.filter { (key, value) -> key.startsWith(AppListConfig.HIDE_PREFIX) && value == true }.keys
-        val selfHide = raw[AppListConfig.SELF_HIDE_KEY] as? Boolean
-        // Already off (a second tap before the hint updated): nothing to undo, so the first undo is kept.
-        if (hidden.isEmpty() && selfHide == false) return@withContext null
-        pendingWrites.put(AppListConfig.SELF_HIDE_KEY, false)
-        onChange()
-        // Committed on the worker, so a call queued behind this one already reads the result.
-        // KTX edit(commit = true) drops commit()'s result, which decides here.
-        @SuppressLint("UseKtx")
-        val written = runCatching {
-            target.edit().apply {
-                hidden.forEach(::remove)
-                putBoolean(AppListConfig.SELF_HIDE_KEY, false)
-            }.commit()
-        }.getOrDefault(false)
-        if (!written) {
-            pendingWrites.remove(AppListConfig.SELF_HIDE_KEY)
-            onChange()
-            return@withContext null
-        }
-        AppListRestore(hidden, selfHide)
+    /** Turns off [switches] in one commit, on the worker; the result undoes exactly that ([restore]). */
+    override suspend fun turnOff(switches: List<SwitchOff>): TurnOffRestore? = withContext(worker) {
+        writes.turnOff(switches)
     }
 
-    /** Puts back exactly what [disableAppListHiding] changed, the self-hiding value included. */
-    override fun restoreAppListHiding(restore: AppListRestore) {
-        scope.launch(worker) {
-            val target = prefs() ?: return@launch
-            pendingWrites.put(AppListConfig.SELF_HIDE_KEY, restore.selfHide ?: AppListConfig.EMPTY.hideSelf)
-            onChange()
-            val written = runCatching {
-                target.edit {
-                    restore.hiddenFrom.forEach { putBoolean(it, true) }
-                    val selfHide = restore.selfHide
-                    if (selfHide == null) {
-                        remove(AppListConfig.SELF_HIDE_KEY)
-                    } else {
-                        putBoolean(AppListConfig.SELF_HIDE_KEY, selfHide)
-                    }
-                }
-            }
-            if (written.isFailure) {
-                pendingWrites.remove(AppListConfig.SELF_HIDE_KEY)
-                onChange()
-            }
-        }
+    /** Puts back exactly what [turnOff] changed. */
+    override fun restore(restore: TurnOffRestore) {
+        scope.launch(worker) { writes.restore(restore) }
     }
 
     /** Dismissed `package|AREA` pairs; entries of an older format (package only) are simply not matched. */
