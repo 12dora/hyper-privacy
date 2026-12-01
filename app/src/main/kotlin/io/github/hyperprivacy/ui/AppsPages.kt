@@ -22,6 +22,7 @@ import io.github.hyperprivacy.ui.apps.UserAppScreen
 @Composable
 internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memory: AppsMemory) {
     val apps by trackers.state.collectAsStateWithLifecycle()
+    val hintSeen by UiHints.selectSeen.collectAsStateWithLifecycle()
     LaunchedEffect(trackers) { trackers.start() }
     val actions = remember(memory, trackers, nav) {
         AppsActions(
@@ -38,6 +39,7 @@ internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memor
                 memory.clearSelection()
             },
             onRequestScope = trackers::requestScope,
+            onDismissHint = UiHints::markSelectSeen,
         )
     }
     val search = remember(memory.searching, memory.query) { AppsSearch(memory.searching, memory.query) }
@@ -46,6 +48,7 @@ internal fun AppsPage(state: UiState, trackers: AppsModel, nav: Navigator, memor
         canEdit = state.module.canEdit,
         onlyTrackers = memory.onlyTrackers,
         selection = memory.selected,
+        hintSeen = hintSeen != false,
         checking = state.module == ModuleState.CHECKING,
         search = search,
         actions = actions,

@@ -39,6 +39,8 @@ internal class AppsMemory(
 
     fun select(packages: Collection<String>, on: Boolean) {
         selected = toggleSelection(selected, packages, on)
+        // Using multi-select once is as good as having read the hint.
+        if (on && packages.isNotEmpty()) UiHints.markSelectSeen()
     }
 
     fun clearSelection() {
