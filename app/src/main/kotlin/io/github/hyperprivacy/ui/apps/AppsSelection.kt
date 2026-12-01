@@ -248,10 +248,11 @@ internal fun UserAppRow(
         val description = stringResource(R.string.apps_protect_description, app.label)
         Switch(
             checked = app.protected,
-            // While selecting it is muted status only: no taps or focus of its own (the row's toggleable
-            // takes them), and nothing merged into the row, whose summary already says "Protected".
+            // While selecting it is status only: no taps or focus of its own (the row's toggleable takes
+            // them), and nothing merged into the row, whose summary already says "Protected". Its colors
+            // stay normal: a disabled switch is too faint to read on a selected row.
             onCheckedChange = if (selecting) null else onToggle,
-            enabled = switchable && !selecting,
+            enabled = switchable,
             modifier = if (selecting) {
                 Modifier.clearAndSetSemantics {}
             } else {

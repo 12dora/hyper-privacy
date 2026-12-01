@@ -1,7 +1,6 @@
 package io.github.hyperprivacy.ui.apps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -163,11 +162,8 @@ private fun AppsList(
     ) {
         // Always present, so a banner appearing grows this item instead of being pushed above the viewport.
         item(key = "header") {
-            Column {
-                if (canEdit && scopeNeeded.isNotEmpty()) {
-                    ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) }
-                }
-                if (showHint) SelectHint(actions.onDismissHint)
+            if (canEdit && scopeNeeded.isNotEmpty()) {
+                ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) }
             }
         }
         if (!search.active) {
@@ -175,6 +171,8 @@ private fun AppsList(
             item(key = "defaults") { DefaultsEntry(actions.onOpenDefaults) }
         }
         item(key = "filter") { FilterRow(state, onlyTrackers, actions.onFilterChange) }
+        // Right above the rows it is about; gone for good once dismissed or once anything is selected.
+        if (showHint) item(key = "hint") { SelectHint(actions.onDismissHint) }
         when {
             !state.loaded -> item(key = "loading") { Loading() }
 
