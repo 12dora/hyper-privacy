@@ -130,27 +130,23 @@ internal data class ConflictModule(
     val areas: List<OverlapArea>,
     /** The apps the module declares it hooks, once read ([ConflictModel.loadScopes]). */
     val scope: DeclaredScope = DeclaredScope.Unknown,
+    /** [scope] has been read ([DeclaredScope.Unknown] then means the module declares nothing usable). */
+    val scopeLoaded: Boolean = false,
 )
 
 /**
  * Other installed modules that overlap with this one, for the Home hint and its detail page:
  * [modules] one by one, and one [groups] entry per overlapping area (in [OverlapArea] order),
  * naming every module in it; a module doing several things is named under each.
- * [canDisableAppList] says one of them hides the app list and this module's own app-list hiding is
- * on (so the one-tap "turn it off" action makes sense).
  */
 @Immutable
-internal data class ConflictUi(
-    val groups: List<ConflictGroup>,
-    val canDisableAppList: Boolean,
-    val modules: List<ConflictModule> = emptyList(),
-) {
+internal data class ConflictUi(val groups: List<ConflictGroup>, val modules: List<ConflictModule> = emptyList()) {
     companion object {
         /**
          * The hint for [found] modules, or `null` when none overlaps in anything. A blank label
          * falls back to the package; areas are deduplicated and kept in [OverlapArea] order.
          */
-        fun of(found: List<ConflictModule>, appListHidingOn: Boolean): ConflictUi? {
+        fun of(found: List<ConflictModule>): ConflictUi? {
             val modules = found
                 .map { module ->
                     module.copy(
@@ -166,8 +162,7 @@ internal data class ConflictUi(
                     ?.let { ConflictGroup(area, it) }
             }
             if (groups.isEmpty()) return null
-            val appList = groups.any { it.area == OverlapArea.APP_LIST }
-            return ConflictUi(groups, canDisableAppList = appList && appListHidingOn, modules = modules)
+            return ConflictUi(groups, modules = modules)
         }
     }
 }

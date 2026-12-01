@@ -17,6 +17,9 @@ public data class OverlapTarget(val packageName: String, val rules: List<Rule>, 
 
         /** Hiding this module from other apps (enforced in system_server). */
         public const val HIDE_SELF: String = "applist.self"
+
+        /** Option ids of suspected ad components: the prefix, then the package root. */
+        public const val SUSPECT_PREFIX: String = "suspect:"
     }
 }
 
@@ -55,13 +58,32 @@ public object OverlapTargets {
         }
     }
 
+    /**
+     * Everything of this module that may conflict with a module of [scope] in [area]: for declared
+     * apps exactly [of]; for an all-apps or unknown scope (the module may act anywhere) every
+     * enabled built-in rule of [area], by the apps it targets, and every option of [area].
+     */
+    public fun conflicting(scope: DeclaredScope, area: OverlapArea, ours: OurSide): List<OverlapTarget> {
+        if (scope is DeclaredScope.Apps) return of(scope, area, ours).orEmpty()
+        val rules = rulesIn(null, area, ours.enabledRules)
+        val options = optionsIn(null, area, ours)
+        return (rules.keys + options.keys).sorted().map { pkg ->
+            OverlapTarget(pkg, rules[pkg].orEmpty().distinctBy { it.id }, options[pkg].orEmpty().distinct())
+        }
+    }
+
     private fun normalize(name: String) = if (name in SYSTEM_NAMES) Catalog.SYSTEM_SCOPE else name
 
-    /** [enabled] rules of [area] by the [packages] they target (protected-app rules are per app options). */
-    private fun rulesIn(packages: Set<String>, area: OverlapArea, enabled: List<Rule>): Map<String, List<Rule>> {
+    /**
+     * [enabled] rules of [area] by the [packages] they target, `null` meaning every app
+     * (protected-app rules are per app options).
+     */
+    private fun rulesIn(packages: Set<String>?, area: OverlapArea, enabled: List<Rule>): Map<String, List<Rule>> {
         val byApp = LinkedHashMap<String, MutableList<Rule>>()
         enabled.filter { area.covers(it.category) && !it.isProtectedAppRule }.forEach { rule ->
-            rule.packages.filter { it in packages }.forEach { byApp.getOrPut(it) { ArrayList() } += rule }
+            rule.packages.filter { packages == null || it in packages }.forEach {
+                byApp.getOrPut(it) { ArrayList() } += rule
+            }
         }
         return byApp
     }

@@ -350,9 +350,13 @@
         <item quantity="other">%1$s及另外 %2$d&#160;个</item>
     </plurals>
     <string name="conflict_hint">同时启用可能重复拦截或相互干扰</string>
-    <string name="conflict_disable_applist">关闭应用列表隐藏</string>
     <string name="conflict_dismiss">忽略</string>
-    <string name="conflict_applist_off">应用列表隐藏已关闭</string>
+    <plurals name="conflict_turn_off">
+        <item quantity="other">关闭 %1$d 项重叠功能</item>
+    </plurals>
+    <plurals name="conflict_turned_off">
+        <item quantity="other">已关闭 %1$d 项</item>
+    </plurals>
     <string name="action_undo">撤销</string>
 
     <!-- 设置：备份 -->

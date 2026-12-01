@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.config.ProtectionPause
+import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.core.health.RebootReason
 import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.ui.Attention
@@ -86,7 +87,8 @@ private fun statusDetail(module: ModuleState, enabledCount: Int, reboot: RebootR
 /** Callbacks of the overlap detail page. */
 internal class ConflictActions(
     val onBack: () -> Unit,
-    val onDisableAppList: () -> Unit,
+    /** Turns off this module's switches that conflict with one overlapping module. */
+    val onTurnOff: (List<SwitchOff>) -> Unit,
     val onOpenRules: (Category) -> Unit,
     /** A built-in rule's detail page, where it can be turned off. */
     val onOpenRule: (String) -> Unit = {},

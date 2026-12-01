@@ -17,6 +17,7 @@ import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.conflict.OurSide
 import io.github.hyperprivacy.core.conflict.OverlapArea
 import io.github.hyperprivacy.core.conflict.OverlapTarget
+import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.core.tracker.TrackerRules
@@ -45,7 +46,7 @@ internal fun ConflictsPage(state: UiState, shell: Shell, modifier: Modifier) {
     val actions = remember(shell, context) {
         ConflictActions(
             onBack = shell.nav::pop,
-            onDisableAppList = { shell.scope.launch { disableAppListHiding(shell.model, shell.snackbar, context) } },
+            onTurnOff = { switches -> shell.scope.launch { turnOff(shell.model, switches, shell.snackbar, context) } },
             onOpenRules = { shell.openRules(stateNow.value, it) },
             onOpenRule = { shell.nav.push(Route.RuleDetail(it)) },
             onOpenApp = { pkg, protected -> shell.nav.push(if (protected) Route.UserApp(pkg) else Route.App(pkg)) },
@@ -95,7 +96,7 @@ private fun ourSide(state: UiState, apps: AppsUi): OurSide {
             app.appRules.filter { it.enabled }.forEach { rule ->
                 add(Catalog.protectedAppRules.firstOrNull { it.id == rule.id }?.category, rule.id)
             }
-            app.suspects.filter { it.blocked }.forEach { add(Category.ADS, SUSPECT_PREFIX + it.root) }
+            app.suspects.filter { it.blocked }.forEach { add(Category.ADS, OverlapTarget.SUSPECT_PREFIX + it.root) }
         }
         if (app.hideApps) add(Category.APP_LIST, OverlapTarget.HIDE_APPS)
         app.packageName to byArea.mapValues { it.value.toList() }
@@ -110,9 +111,6 @@ private fun ourSide(state: UiState, apps: AppsUi): OurSide {
         systemOptions = if (system.isEmpty()) emptyMap() else mapOf(OverlapArea.APP_LIST to system),
     )
 }
-
-/** Option ids of suspected ad components: the prefix, then the package root. */
-internal const val SUSPECT_PREFIX = "suspect:"
 
 /**
  * Shows this module's built-in rules of [category] on the System tab: the pages over the tabs are
@@ -129,14 +127,14 @@ private fun Shell.openRules(state: UiState, category: Category) {
     system.scroll.list.requestScrollToItem(categoryItemIndex(state, category) ?: 0)
 }
 
-/** Turns off app-list hiding for the overlap hint, and offers to take it back for a while. */
-private suspend fun disableAppListHiding(model: UiModel, snackbar: SnackbarHostState, context: Context) {
-    val restore = model.conflicts.disableAppListHiding() ?: return
+/** Turns off [switches] for one overlapping module, and offers to take it back for a while. */
+private suspend fun turnOff(model: UiModel, switches: List<SwitchOff>, snackbar: SnackbarHostState, context: Context) {
+    val restore = model.conflicts.turnOff(switches) ?: return
     snackbar.currentSnackbarData?.dismiss()
     val result = snackbar.showSnackbar(
-        message = context.getString(R.string.conflict_applist_off),
+        message = context.resources.getQuantityString(R.plurals.conflict_turned_off, restore.count, restore.count),
         actionLabel = context.getString(R.string.action_undo),
         duration = SnackbarDuration.Long,
     )
-    if (result == SnackbarResult.ActionPerformed) model.conflicts.restoreAppListHiding(restore)
+    if (result == SnackbarResult.ActionPerformed) model.conflicts.restore(restore)
 }

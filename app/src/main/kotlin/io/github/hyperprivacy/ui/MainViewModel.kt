@@ -300,8 +300,8 @@ internal class MainViewModel(application: Application) :
             pausedUntil = until,
             otherProtectionOn = hidingApps || protectedApps > 0,
             protectedApps = protectedApps,
-            conflict = conflicts.ui(appListHidingOn = hidingApps),
-            overlaps = conflicts.all(appListHidingOn = hidingApps),
+            conflict = conflicts.ui(),
+            overlaps = conflicts.all(),
             overlapsDismissed = conflicts.anyDismissed,
         )
     }
