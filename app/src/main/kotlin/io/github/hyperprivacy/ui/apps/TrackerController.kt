@@ -70,7 +70,10 @@ internal class TrackerController(
     }
     private val scanner = Dispatchers.IO.limitedParallelism(1)
     private val mutableState = MutableStateFlow(AppsUi())
-    private val pending = PendingWrites()
+
+    /** Per-app switch writes not yet visible in the preferences; read on the worker, like every read here. */
+    val pending = PendingWrites()
+
     private val publishRequests = Channel<Unit>(Channel.CONFLATED)
     private val scopes = ScopeRequests(
         broker = scopeBroker,
@@ -133,15 +136,18 @@ internal class TrackerController(
     /**
      * Re-publishes after the remote preferences changed (called from the view model's rebuild).
      * With [overwritten] (an import or a reset wrote over the per-app switches), switch writes not
-     * yet visible in the preferences are dropped too, so the stored values show.
+     * yet visible in the preferences are dropped too, so the stored values show; [written] are
+     * per-app switch keys someone else just committed (the overlap page), whose pending writes of
+     * ours are superseded the same way.
      */
-    fun onPreferencesChanged(overwritten: Boolean = false) {
+    fun onPreferencesChanged(overwritten: Boolean = false, written: Collection<String> = emptyList()) {
         scope.launch(worker) {
             if (overwritten) {
                 pending.clear()
                 pendingProtect.clear()
                 allowlist.clearPending()
             }
+            written.forEach(pending::remove)
             if (started) publishRequests.trySend(Unit)
         }
     }

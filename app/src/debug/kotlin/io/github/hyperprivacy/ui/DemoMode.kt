@@ -71,11 +71,12 @@ internal class DemoModel(paused: Boolean) :
 
     override val conflicts: ConflictModel = object : ConflictModel {
         override suspend fun turnOff(switches: List<SwitchOff>): TurnOffRestore? {
-            val keys = switches.flatMap { keysOf(it, this@DemoModel.switches.appSwitches) }.distinct()
-            if (keys.isEmpty()) return null
-            val previous = keys.associateWith { this@DemoModel.switches.demoValue(it) }
+            val changed = planTurnOff(switches, effectiveValues())
+            if (changed.isEmpty()) return null
+            val keys = changed.flatten().distinct()
+            val previous = keys.associateWith(::demoValueOf)
             update { keys.forEach { setDemoValue(it, false) } }
-            return TurnOffRestore(previous, emptySet(), switches.size)
+            return TurnOffRestore(previous, emptyMap(), changed.size)
         }
 
         override fun restore(restore: TurnOffRestore) = update {
@@ -150,6 +151,24 @@ internal class DemoModel(paused: Boolean) :
     override fun clearObserved() = update { observedCleared = true }
 
     override suspend fun diagnosticReport(includeUserApps: Boolean?): ReportOutcome = ReportOutcome.Failed
+
+    /** Every switch the overlap page can turn off, by preference key, as the demo screens show it. */
+    private fun effectiveValues(): Map<String, Boolean> {
+        val values = HashMap<String, Boolean>()
+        mutableState.value.rules.forEach { values[ConfigCodec.key(it.rule.id)] = it.enabled }
+        mutableApps.value.apps.forEach { app ->
+            val pkg = app.packageName
+            values[AppSwitch.HideApps(pkg).key] = app.hideApps
+            app.sdks.forEach { values[AppSwitch.Sdk(pkg, it.id).key] = it.blocked }
+            app.appRules.forEach { values[AppSwitch.AppRule(pkg, it.id).key] = it.enabled }
+            app.suspects.forEach { values[AppSwitch.Suspect(pkg, it.root).key] = it.blocked }
+        }
+        values[AppListConfig.SELF_HIDE_KEY] = switches.selfHidden
+        return values
+    }
+
+    /** A demo switch by its preference key; `null`: not set, the default. */
+    private fun demoValueOf(key: String): Boolean? = switches.demoValue(key)
 
     /** A switch by its preference key; `null`: not set, the default. */
     private fun DemoSwitches.demoValue(key: String): Boolean? {
