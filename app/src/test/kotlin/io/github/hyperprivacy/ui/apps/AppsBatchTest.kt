@@ -2,6 +2,7 @@ package io.github.hyperprivacy.ui.apps
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What the Apps tab's batch operations select, write and request. */
@@ -102,5 +103,24 @@ class AppsBatchTest {
         )
         assertEquals(listOf("waiting"), scopeCandidates(apps))
         assertTrue(scopeCandidates(apps.filter { it.packageName != "waiting" }).isEmpty())
+    }
+
+    @Test
+    fun `select hint shows only on a plain list to someone who can select`() {
+        fun hint(
+            seen: Boolean = false,
+            canEdit: Boolean = true,
+            loaded: Boolean = true,
+            searching: Boolean = false,
+            selecting: Boolean = false,
+            selectable: Int = 2,
+        ) = showSelectHint(seen, canEdit, loaded, searching, selecting, selectable)
+        assertTrue(hint())
+        assertFalse(hint(seen = true))
+        assertFalse(hint(canEdit = false))
+        assertFalse(hint(loaded = false))
+        assertFalse(hint(searching = true))
+        assertFalse(hint(selecting = true))
+        assertFalse(hint(selectable = 0))
     }
 }

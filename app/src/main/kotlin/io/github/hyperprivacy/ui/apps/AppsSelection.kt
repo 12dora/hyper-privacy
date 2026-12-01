@@ -124,6 +124,30 @@ internal fun ScopeBanner(count: Int, onGrant: () -> Unit) {
     }
 }
 
+/** The one-time hint above the list that a long press selects: one compact row with a close button. */
+@Composable
+internal fun SelectHint(onDismiss: () -> Unit) {
+    SingleCard(Modifier.padding(bottom = Dimens.Small)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimens.RowMinHeight)
+                .padding(start = Dimens.Gutter, end = Dimens.Small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.apps_select_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_dismiss))
+            }
+        }
+    }
+}
+
 /** The title bar while searching: back closes the search, the field filters by label or package. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,7 +190,9 @@ internal fun appSummary(app: UserAppUi): Pair<String, Color> {
 
 /**
  * One app. Tapping opens it, a long press selects it; while [selecting] the row is a checkbox row
- * instead, and apps that cannot be switched (scan pending, no write access) cannot be selected.
+ * instead: the checkbox leads, a tap toggles the selection, and the protection switch stays as a
+ * display-only status (so protected apps do not read as unchecked). Apps that cannot be switched
+ * (scan pending, no write access) cannot be selected.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -208,6 +234,7 @@ internal fun UserAppRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) Checkbox(checked = selected, onCheckedChange = null, enabled = switchable)
         AppIcon(app.packageName, Dimens.ListIcon)
         Column(Modifier.weight(1f)) {
             Text(app.label, style = MaterialTheme.typography.bodyLarge)
@@ -217,16 +244,13 @@ internal fun UserAppRow(
                 color = tint.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
             )
         }
-        if (selecting) {
-            Checkbox(checked = selected, onCheckedChange = null, enabled = switchable)
-        } else {
-            val description = stringResource(R.string.apps_protect_description, app.label)
-            Switch(
-                checked = app.protected,
-                onCheckedChange = onToggle,
-                enabled = switchable,
-                modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
+        val description = stringResource(R.string.apps_protect_description, app.label)
+        Switch(
+            checked = app.protected,
+            // Without a handler the switch takes no taps and no focus: the row's toggleable does.
+            onCheckedChange = if (selecting) null else onToggle,
+            enabled = switchable,
+            modifier = Modifier.semantics { contentDescription = description },
+        )
     }
 }
