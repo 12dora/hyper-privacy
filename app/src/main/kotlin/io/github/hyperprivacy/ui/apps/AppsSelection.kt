@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.hyperprivacy.R
@@ -247,10 +248,15 @@ internal fun UserAppRow(
         val description = stringResource(R.string.apps_protect_description, app.label)
         Switch(
             checked = app.protected,
-            // Without a handler the switch takes no taps and no focus: the row's toggleable does.
+            // While selecting it is muted status only: no taps or focus of its own (the row's toggleable
+            // takes them), and nothing merged into the row, whose summary already says "Protected".
             onCheckedChange = if (selecting) null else onToggle,
-            enabled = switchable,
-            modifier = Modifier.semantics { contentDescription = description },
+            enabled = switchable && !selecting,
+            modifier = if (selecting) {
+                Modifier.clearAndSetSemantics {}
+            } else {
+                Modifier.semantics { contentDescription = description }
+            },
         )
     }
 }
