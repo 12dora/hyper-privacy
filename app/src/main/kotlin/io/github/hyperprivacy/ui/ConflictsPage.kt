@@ -28,6 +28,7 @@ import io.github.hyperprivacy.ui.home.ConflictScreen
 import io.github.hyperprivacy.ui.home.SystemView
 import io.github.hyperprivacy.ui.home.categoryItemIndex
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /* The overlap detail page, reached from the hint on Overview, wired to [UiModel.conflicts] and the System tab. */
 
@@ -54,7 +55,7 @@ internal fun ConflictsPage(state: UiState, shell: Shell, modifier: Modifier) {
             onRestoreHint = model.conflicts::restoreHint,
         )
     }
-    val ours = remember(state.rules, apps.apps) { ourSide(state, apps) }
+    val ours = remember(state.rules, state.selfHidden, apps.apps) { ourSide(state, apps) }
     val systemLabel = stringResource(R.string.conflict_system_label)
     val labels = remember(state.apps, apps.apps, systemLabel) {
         state.apps.associate { it.packageName to it.label } + apps.apps.associate { it.packageName to it.label } +
@@ -131,10 +132,14 @@ private fun Shell.openRules(state: UiState, category: Category) {
 private suspend fun turnOff(model: UiModel, switches: List<SwitchOff>, snackbar: SnackbarHostState, context: Context) {
     val restore = model.conflicts.turnOff(switches) ?: return
     snackbar.currentSnackbarData?.dismiss()
-    val result = snackbar.showSnackbar(
-        message = context.resources.getQuantityString(R.plurals.conflict_turned_off, restore.count, restore.count),
-        actionLabel = context.getString(R.string.action_undo),
-        duration = SnackbarDuration.Long,
-    )
+    // Withdrawn after a while: left without a host (another page in front), it would wait and offer
+    // Undo much later, over newer changes.
+    val result = withTimeoutOrNull(LONG_SNACKBAR_MS) {
+        snackbar.showSnackbar(
+            message = context.resources.getQuantityString(R.plurals.conflict_turned_off, restore.count, restore.count),
+            actionLabel = context.getString(R.string.action_undo),
+            duration = SnackbarDuration.Long,
+        )
+    }
     if (result == SnackbarResult.ActionPerformed) model.conflicts.restore(restore)
 }

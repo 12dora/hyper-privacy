@@ -106,4 +106,15 @@ class ConflictFixTest {
         val conflicting = OverlapTargets.conflicting(DeclaredScope.AllApps, OverlapArea.ADS, ours)
         assertTrue(conflicting.any { it.rules.isNotEmpty() })
     }
+
+    @Test
+    fun `protected-app rules, self-hiding off system_server and unknown system options name nothing`() {
+        val protectedRule = Catalog.protectedAppRules.first()
+        val targets = listOf(
+            OverlapTarget(adApp, listOf(protectedRule), emptyList()),
+            OverlapTarget(protectedApp, emptyList(), listOf(OverlapTarget.HIDE_SELF)),
+            OverlapTarget(Catalog.SYSTEM_SCOPE, emptyList(), listOf("sdk.ads", OverlapTarget.SUSPECT_PREFIX + "x")),
+        )
+        assertEquals(emptyList(), ConflictFix.switchesOf(targets))
+    }
 }

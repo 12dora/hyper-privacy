@@ -108,8 +108,13 @@ internal class MainViewModel(application: Application) :
         context = application,
         scope = viewModelScope,
         worker = worker,
-        prefs = { remotePrefs.get() },
-        pendingWrites = pendingWrites,
+        writes = ConflictWrites(
+            prefs = { remotePrefs.get() },
+            pendingWrites = pendingWrites,
+            appsPending = trackers.pending::overlay,
+            onAppsWritten = { trackers.onPreferencesChanged(written = it) },
+            onChange = { rebuildRequests.trySend(Unit) },
+        ),
         onChange = { rebuildRequests.trySend(Unit) },
     )
 
