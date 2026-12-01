@@ -7,7 +7,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.hyperprivacy.core.config.ConfigBackup
+import io.github.hyperprivacy.core.config.ConfigCodec
 import io.github.hyperprivacy.core.config.ProtectionPause
+import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.core.system.AppListConfig
 import io.github.hyperprivacy.ui.apps.AppSwitch
 import io.github.hyperprivacy.ui.apps.AppsUi
@@ -68,12 +70,17 @@ internal class DemoModel(paused: Boolean) :
     }
 
     override val conflicts: ConflictModel = object : ConflictModel {
-        override suspend fun disableAppListHiding(): AppListRestore {
-            update { selfHidden = false }
-            return AppListRestore(emptySet(), selfHide = true)
+        override suspend fun turnOff(switches: List<SwitchOff>): TurnOffRestore? {
+            val keys = switches.flatMap { keysOf(it, this@DemoModel.switches.appSwitches) }.distinct()
+            if (keys.isEmpty()) return null
+            val previous = keys.associateWith { this@DemoModel.switches.demoValue(it) }
+            update { keys.forEach { setDemoValue(it, false) } }
+            return TurnOffRestore(previous, emptySet(), switches.size)
         }
 
-        override fun restoreAppListHiding(restore: AppListRestore) = update { selfHidden = restore.selfHide ?: true }
+        override fun restore(restore: TurnOffRestore) = update {
+            restore.previous.forEach { (key, value) -> setDemoValue(key, value) }
+        }
 
         override fun dismiss() = update { conflictDismissed = true }
 
@@ -143,6 +150,27 @@ internal class DemoModel(paused: Boolean) :
     override fun clearObserved() = update { observedCleared = true }
 
     override suspend fun diagnosticReport(includeUserApps: Boolean?): ReportOutcome = ReportOutcome.Failed
+
+    /** A switch by its preference key; `null`: not set, the default. */
+    private fun DemoSwitches.demoValue(key: String): Boolean? {
+        val ruleId = ConfigCodec.ruleIdOf(key)
+        return when {
+            key == AppListConfig.SELF_HIDE_KEY -> selfHidden
+            ruleId != null -> rules[ruleId]
+            else -> appSwitches[key]
+        }
+    }
+
+    /** Sets a switch by its preference key; `null` goes back to the default. */
+    private fun DemoSwitches.setDemoValue(key: String, value: Boolean?) {
+        val ruleId = ConfigCodec.ruleIdOf(key)
+        when {
+            key == AppListConfig.SELF_HIDE_KEY -> selfHidden = value ?: AppListConfig.EMPTY.hideSelf
+            ruleId != null -> if (value == null) rules.remove(ruleId) else rules[ruleId] = value
+            value == null -> appSwitches.remove(key)
+            else -> appSwitches[key] = value
+        }
+    }
 
     /** Switches change on the main thread; the sample data is small enough to rebuild at once. */
     private fun update(change: DemoSwitches.() -> Unit) {

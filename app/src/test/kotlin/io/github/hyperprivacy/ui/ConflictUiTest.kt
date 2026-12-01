@@ -19,17 +19,16 @@ class ConflictUiTest {
                 ConflictModule("com.b", "dup", listOf(OverlapArea.PRIVACY)),
                 ConflictModule("", "blank", listOf(OverlapArea.ADS)),
                 ConflictModule("com.c", "none", emptyList()),
-                ConflictModule("com.a", "A", listOf(OverlapArea.APP_LIST), DeclaredScope.AllApps),
+                ConflictModule("com.a", "A", listOf(OverlapArea.APP_LIST), DeclaredScope.AllApps, scopeLoaded = true),
             ),
-            appListHidingOn = true,
         )!!
         assertEquals(listOf("com.a", "com.b"), ui.modules.map { it.packageName })
         assertEquals("com.b", ui.modules[1].label, "a blank label falls back to the package")
         assertEquals(listOf(OverlapArea.ADS), ui.modules[1].areas)
         assertEquals(DeclaredScope.AllApps, ui.modules[0].scope)
-        assertTrue(ui.canDisableAppList)
-        assertFalse(ConflictUi.of(ui.modules, appListHidingOn = false)!!.canDisableAppList)
-        assertNull(ConflictUi.of(listOf(ConflictModule("com.x", "x", emptyList())), true))
+        assertTrue(ui.modules[0].scopeLoaded)
+        assertFalse(ui.modules[1].scopeLoaded, "a scope not read yet stays unread")
+        assertNull(ConflictUi.of(listOf(ConflictModule("com.x", "x", emptyList()))))
     }
 
     @Test

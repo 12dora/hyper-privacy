@@ -96,18 +96,18 @@ internal class DemoData(private val language: String) {
             pausedUntil = switches.pausedUntil,
             otherProtectionOn = true,
             protectedApps = users.apps.count { it.protected },
-            conflict = overlaps(switches).takeUnless { switches.conflictDismissed },
-            overlaps = overlaps(switches),
+            conflict = overlaps().takeUnless { switches.conflictDismissed },
+            overlaps = overlaps(),
             overlapsDismissed = switches.conflictDismissed,
         )
     }
 
     /** The sample modules, with the scopes they declare (one all-apps, one unreadable). */
-    private fun overlaps(switches: DemoSwitches): ConflictUi? = ConflictUi.of(
+    private fun overlaps(): ConflictUi? = ConflictUi.of(
         CONFLICTS.map { (pkg, label, areas) ->
-            ConflictModule(pkg, label.resolve(language), areas, SCOPES[pkg] ?: DeclaredScope.Unknown)
+            val scope = SCOPES[pkg] ?: DeclaredScope.Unknown
+            ConflictModule(pkg, label.resolve(language), areas, scope, scopeLoaded = true)
         },
-        appListHidingOn = switches.selfHidden,
     )
 
     private fun item(rule: Rule, index: Int, enabled: Boolean, flagged: Health?): RuleItem {

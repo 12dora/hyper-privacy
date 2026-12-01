@@ -3,7 +3,7 @@ package io.github.hyperprivacy.ui.home
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,8 +21,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -31,10 +31,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.hyperprivacy.R
+import io.github.hyperprivacy.core.conflict.ConflictFix
 import io.github.hyperprivacy.core.conflict.DeclaredScope
 import io.github.hyperprivacy.core.conflict.OurSide
 import io.github.hyperprivacy.core.conflict.OverlapArea
 import io.github.hyperprivacy.core.conflict.OverlapTargets
+import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.ui.ConflictModule
 import io.github.hyperprivacy.ui.ConflictUi
@@ -78,8 +80,9 @@ internal class ConflictDetails(
  * The overlap hint in full: for each module found on this device, its own label and package, then
  * one row per area it overlaps in with the likely symptom, a suggestion and the way to the matching
  * switches of this module. Where the module declares its scope, the row also lists the apps both
- * act on and exactly which rules or options of this module are on there. Other modules are never
- * changed. Without data the page says so instead of showing anything partial.
+ * act on and exactly which rules or options of this module are on there. Under each module, one
+ * tap turns off everything of this module that conflicts with it ([ConflictFix]); other modules
+ * are never changed. Without data the page says so instead of showing anything partial.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +93,15 @@ internal fun ConflictScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val modules = details.overlaps?.modules.orEmpty()
+    // Offered only once everything it depends on is read: an unread scope or app list would miscount.
+    val fixes: Map<String, List<SwitchOff>> = remember(modules, details.ours, details.canEdit, details.appsLoaded) {
+        if (!details.canEdit || !details.appsLoaded) {
+            emptyMap()
+        } else {
+            modules.filter { it.scopeLoaded }
+                .associate { it.packageName to ConflictFix.of(it.scope, it.areas, details.ours) }
+        }
+    }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -116,16 +128,16 @@ internal fun ConflictScreen(
                 return@LazyColumn
             }
             item(key = "intro") { Note(R.string.conflict_detail_intro_body) }
-            val canDisable = details.canEdit && details.overlaps?.canDisableAppList == true
-            modules.forEach { module -> moduleSection(module, details, canDisable, actions) }
+            modules.forEach { module -> moduleSection(module, details, fixes[module.packageName].orEmpty(), actions) }
         }
     }
 }
 
+/** One module: its header, a row per area, then turning off everything of ours it conflicts with ([fix]). */
 private fun LazyListScope.moduleSection(
     module: ConflictModule,
     details: ConflictDetails,
-    canDisableAppList: Boolean,
+    fix: List<SwitchOff>,
     actions: ConflictActions,
 ) {
     item(key = "module/${module.packageName}") { ModuleHeader(module) }
@@ -134,7 +146,6 @@ private fun LazyListScope.moduleSection(
         val targets = remember(module.scope, area, details.ours) { OverlapTargets.of(module.scope, area, details.ours) }
         AreaRow(
             area = area,
-            canDisableAppList = canDisableAppList && area == OverlapArea.APP_LIST,
             hasRules = area.category in details.ruleCategories,
             actions = actions,
         ) {
@@ -146,6 +157,22 @@ private fun LazyListScope.moduleSection(
                     labels = details.labels,
                     actions = actions,
                 )
+            }
+        }
+    }
+    if (fix.isEmpty()) return
+    item(key = "module/${module.packageName}/off") {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = Dimens.Small),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            val label = pluralStringResource(R.plurals.conflict_turn_off, fix.size, fix.size)
+            // One per module: TalkBack also says which module it belongs to.
+            FilledTonalButton(
+                onClick = { actions.onTurnOff(fix) },
+                modifier = Modifier.semantics { contentDescription = "$label, ${module.label}" },
+            ) {
+                Text(label)
             }
         }
     }
@@ -173,22 +200,15 @@ private fun ModuleHeader(module: ConflictModule) {
 }
 
 @Composable
-private fun AreaRow(
-    area: OverlapArea,
-    canDisableAppList: Boolean,
-    hasRules: Boolean,
-    actions: ConflictActions,
-    targets: @Composable () -> Unit,
-) {
+private fun AreaRow(area: OverlapArea, hasRules: Boolean, actions: ConflictActions, targets: @Composable () -> Unit) {
     val copy = area.copy()
     val areaLabel = stringResource(area.labelRes())
     val openRules = stringResource(R.string.conflict_open_rules)
-    val hasActions = hasRules || canDisableAppList
     Column(
         Modifier
             .fillMaxWidth()
             .padding(start = Dimens.Gutter, end = Dimens.Small, top = Dimens.RowVertical)
-            .padding(bottom = if (hasActions) 0.dp else Dimens.RowVertical),
+            .padding(bottom = if (hasRules) 0.dp else Dimens.RowVertical),
     ) {
         Column(
             modifier = Modifier.padding(end = Dimens.Small).semantics(mergeDescendants = true) {},
@@ -207,24 +227,14 @@ private fun AreaRow(
             )
         }
         targets()
-        if (!hasActions) return@Column
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.Small, Alignment.End),
-        ) {
-            if (hasRules) {
-                // Every area has this button: TalkBack also says which area it belongs to.
-                TextButton(
-                    onClick = { actions.onOpenRules(area.category) },
-                    modifier = Modifier.semantics { contentDescription = "$openRules, $areaLabel" },
-                ) {
-                    Text(openRules)
-                }
-            }
-            if (canDisableAppList) {
-                FilledTonalButton(onClick = actions.onDisableAppList) {
-                    Text(stringResource(R.string.conflict_disable_applist))
-                }
+        if (!hasRules) return@Column
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            // Every area has this button: TalkBack also says which area it belongs to.
+            TextButton(
+                onClick = { actions.onOpenRules(area.category) },
+                modifier = Modifier.semantics { contentDescription = "$openRules, $areaLabel" },
+            ) {
+                Text(openRules)
             }
         }
     }
@@ -239,7 +249,6 @@ private fun ConflictScreenPreview() {
                 ConflictModule("com.example.hide", "Example Module", listOf(OverlapArea.APP_LIST)),
                 ConflictModule("com.example.clean", "Cleaner", listOf(OverlapArea.ADS, OverlapArea.DEVICE_ID)),
             ),
-            appListHidingOn = true,
         )
         val details = ConflictDetails(conflict, canEdit = true, ruleCategories = Category.entries.toSet())
         ConflictScreen(details, actions = ConflictActions({}, {}, {}))
