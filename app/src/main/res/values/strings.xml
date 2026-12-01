@@ -383,9 +383,15 @@
         <item quantity="other">%1$s and %2$d more</item>
     </plurals>
     <string name="conflict_hint">Running both may double-block or conflict</string>
-    <string name="conflict_disable_applist">Turn off app-list hiding</string>
     <string name="conflict_dismiss">Dismiss</string>
-    <string name="conflict_applist_off">App-list hiding turned off</string>
+    <plurals name="conflict_turn_off">
+        <item quantity="one">Turn off %1$d overlapping feature</item>
+        <item quantity="other">Turn off %1$d overlapping features</item>
+    </plurals>
+    <plurals name="conflict_turned_off">
+        <item quantity="one">%1$d turned off</item>
+        <item quantity="other">%1$d turned off</item>
+    </plurals>
     <string name="action_undo">Undo</string>
 
     <!-- Settings: backup -->

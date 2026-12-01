@@ -114,7 +114,6 @@ class HomeHintsCopyTest {
             "pause_1h",
             "pause_manual",
             "conflict_title",
-            "conflict_disable_applist",
             "conflict_dismiss",
             "conflict_details",
             "conflict_detail_title",

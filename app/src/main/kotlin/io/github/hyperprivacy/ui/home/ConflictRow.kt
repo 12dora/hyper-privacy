@@ -126,7 +126,6 @@ private fun ConflictRowPreview() {
                 ConflictGroup(OverlapArea.APP_LIST, listOf("Example Module")),
                 ConflictGroup(OverlapArea.ADS, listOf("Ad Module", "Another", "Third", "Fourth")),
             ),
-            canDisableAppList = true,
         )
         ConflictRow(conflict, onOpen = {}, onDismiss = {})
     }
