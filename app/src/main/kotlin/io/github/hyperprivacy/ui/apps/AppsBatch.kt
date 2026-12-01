@@ -43,3 +43,17 @@ internal fun AppsUi.batchTargets(packages: Collection<String>, on: Boolean): Lis
 /** Protected apps that lack LSPosed scope and have no request open: what the page offers to ask for in one go. */
 internal fun scopeCandidates(apps: List<UserAppUi>): List<String> =
     apps.filter { it.awaitingScope && !it.requesting }.map { it.packageName }
+
+/**
+ * Whether the one-time "long-press to select" hint shows: only to someone who can use it (can edit, at
+ * least one [selectableCount]), on the plain list (loaded, not searching, not already selecting), and
+ * until it was [seen] (dismissed, or multi-select used).
+ */
+internal fun showSelectHint(
+    seen: Boolean,
+    canEdit: Boolean,
+    loaded: Boolean,
+    searching: Boolean,
+    selecting: Boolean,
+    selectableCount: Int,
+): Boolean = !seen && canEdit && loaded && !searching && !selecting && selectableCount > 0

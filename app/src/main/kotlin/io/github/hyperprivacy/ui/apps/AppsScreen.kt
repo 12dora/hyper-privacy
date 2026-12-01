@@ -1,6 +1,7 @@
 package io.github.hyperprivacy.ui.apps
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,7 +59,8 @@ import io.github.hyperprivacy.ui.components.listPadding
  *
  * A long press selects an app and turns the title bar into the selection bar; [selection] holds the
  * picked packages. Protected apps that lack LSPosed scope without a request open are offered one
- * request for all of them above the list.
+ * request for all of them above the list. Until [hintSeen], a one-time hint above the list tells that
+ * a long press selects.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +72,7 @@ internal fun AppsScreen(
     actions: AppsActions,
     modifier: Modifier = Modifier,
     selection: Set<String> = emptySet(),
+    hintSeen: Boolean = true,
     /** The module state is not known yet: a restored [selection] is kept until it is. */
     checking: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
@@ -86,12 +89,22 @@ internal fun AppsScreen(
         val stale = staleSelection(selection, selectable)
         if (state.loaded && !checking && stale.isNotEmpty()) actions.onSelect(stale, false)
     }
+    val showHint = showSelectHint(
+        seen = hintSeen,
+        canEdit = canEdit,
+        loaded = state.loaded,
+        searching = search.active,
+        selecting = selection.isNotEmpty(),
+        selectableCount = selectable.size,
+    )
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { AppsTopBar(state, selection, selectable, search, scrollBehavior, actions) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { inner ->
-        AppsList(state, shown, canEdit, onlyTrackers, search, selection, actions, listState, listPadding(inner))
+        AppsList(
+            state, shown, canEdit, onlyTrackers, showHint, search, selection, actions, listState, listPadding(inner),
+        )
     }
 }
 
@@ -135,6 +148,7 @@ private fun AppsList(
     shown: List<UserAppUi>,
     canEdit: Boolean,
     onlyTrackers: Boolean,
+    showHint: Boolean,
     search: AppsSearch,
     selection: Set<String>,
     actions: AppsActions,
@@ -147,10 +161,13 @@ private fun AppsList(
         state = listState,
         contentPadding = contentPadding,
     ) {
-        // Always present, so the banner appearing grows this item instead of being pushed above the viewport.
+        // Always present, so a banner appearing grows this item instead of being pushed above the viewport.
         item(key = "header") {
-            if (canEdit && scopeNeeded.isNotEmpty()) {
-                ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) }
+            Column {
+                if (canEdit && scopeNeeded.isNotEmpty()) {
+                    ScopeBanner(scopeNeeded.size) { actions.onRequestScope(scopeNeeded) }
+                }
+                if (showHint) SelectHint(actions.onDismissHint)
             }
         }
         if (!search.active) {
