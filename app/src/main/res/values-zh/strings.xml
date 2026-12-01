@@ -7,6 +7,7 @@
     <string name="action_cancel">取消</string>
     <string name="action_search">搜索</string>
     <string name="action_more">更多操作</string>
+    <string name="action_dismiss">关闭</string>
 
     <!-- 导航 -->
     <string name="tab_overview">概览</string>
@@ -269,6 +270,7 @@
     </plurals>
     <string name="apps_select_all">全选</string>
     <string name="apps_select_none">取消全选</string>
+    <string name="apps_select_hint">长按应用可多选</string>
     <string name="apps_protect_on">开启防护</string>
     <string name="apps_protect_off">关闭防护</string>
     <string name="apps_scope_needed">待授权</string>

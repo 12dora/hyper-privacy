@@ -8,6 +8,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_search">Search</string>
     <string name="action_more">More options</string>
+    <string name="action_dismiss">Dismiss</string>
 
     <!-- Navigation -->
     <string name="tab_overview">Overview</string>
@@ -296,6 +297,7 @@
     </plurals>
     <string name="apps_select_all">Select all</string>
     <string name="apps_select_none">Deselect all</string>
+    <string name="apps_select_hint">Long-press an app to select several</string>
     <string name="apps_protect_on">Turn on protection</string>
     <string name="apps_protect_off">Turn off protection</string>
     <string name="apps_scope_needed">Needs access</string>

@@ -120,6 +120,8 @@ internal class AppsActions(
     val onProtectSelected: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** Asks LSPosed, in one request, for the scope of these protected apps. */
     val onRequestScope: (Collection<String>) -> Unit = {},
+    /** Closes the "long-press to select" hint for good. */
+    val onDismissHint: () -> Unit = {},
 )
 
 /** Callbacks of the app detail page. */
