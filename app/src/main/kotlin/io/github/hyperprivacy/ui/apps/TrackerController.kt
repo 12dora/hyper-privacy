@@ -138,16 +138,17 @@ internal class TrackerController(
      * With [overwritten] (an import or a reset wrote over the per-app switches), switch writes not
      * yet visible in the preferences are dropped too, so the stored values show; [written] are
      * per-app switch keys someone else just committed (the overlap page), whose pending writes of
-     * ours are superseded the same way.
+     * ours are superseded the same way. Those are dropped right away, not queued: the caller commits
+     * on the shared worker, and a switch write queued behind it must keep its own pending value.
      */
     fun onPreferencesChanged(overwritten: Boolean = false, written: Collection<String> = emptyList()) {
+        written.forEach(pending::remove)
         scope.launch(worker) {
             if (overwritten) {
                 pending.clear()
                 pendingProtect.clear()
                 allowlist.clearPending()
             }
-            written.forEach(pending::remove)
             if (started) publishRequests.trySend(Unit)
         }
     }
