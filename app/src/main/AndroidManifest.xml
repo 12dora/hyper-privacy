@@ -10,6 +10,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Rootless mode: detect the Shizuku manager and open it (to start its service). -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- No network access, ever (updates are a link to the browser): removed even if a library asks. -->
@@ -48,6 +50,17 @@
             android:authorities="${applicationId}.status"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+
+        <!-- Rootless mode: the Shizuku server hands its binder to this app through this provider
+             (documented setup). Only holders of INTERACT_ACROSS_USERS_FULL (signature|privileged,
+             i.e. the Shizuku server) can reach it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <!-- Ends a timed pause: the target of this app's own one-shot alarm. -->
         <receiver

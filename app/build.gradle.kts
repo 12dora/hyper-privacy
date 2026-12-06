@@ -128,6 +128,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Rootless mode's Shizuku UserService interface (io.github.hyperprivacy.rootless).
+        aidl = true
     }
 
     packaging {
@@ -189,6 +191,10 @@ dependencies {
 
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)
+
+    // Rootless mode: Binder IPC with the Shizuku service only, no network access.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
