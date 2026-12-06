@@ -2,6 +2,13 @@
 
 版本号遵循语义化版本。每个版本的安装包见 [Releases](https://github.com/12dora/hyper-privacy/releases)。
 
+## 0.6.0（2026-12-06）
+
+### 新增
+
+- **免 Root 模式**：没有 Root 与 LSPosed 时，安装并授权 Shizuku 后，在概览页进入「免 Root 模式」并开启「免 Root 防护」，即可对系统分析、系统广告、运营商终端登记与 SIM 激活上报 4 个纯上报系统应用在内核防火墙层断网，默认策略与 Root 版一致。
+- **自动恢复**：断网规则在重启后清除，Shizuku 再次启动时自动重新应用；LSPosed 模块生效时该模式自动隐藏，不重复作用。详见 [免 Root 模式](docs/rootless.md)。
+
 ## 0.5.0（2026-12-01）
 
 ### 新增
