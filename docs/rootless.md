@@ -62,7 +62,7 @@
 | 限制 | 说明 |
 |---|---|
 | 重启后失效 | 防火墙规则仅保存在内存，重启后清除 |
-| 依赖 Shizuku 运行 | Shizuku 再次启动后，HyperPrivacy 自动重新应用，无需手动操作 |
+| 依赖 Shizuku 运行 | Shizuku 开机自启时，开机后即自动重新应用；手动启动时，15 分钟内自动重新应用，打开 HyperPrivacy 可立即生效 |
 | ADB 模式需重新启动 Shizuku | 每次重启后需重新启动 Shizuku，除非已设置其「无线调试开机启动」 |
 | 与 LSPosed 模块互斥 | 模块生效时，免 Root 模式隐藏且不执行任何操作 |
 | 不支持旧版 Shizuku | Shizuku 版本过旧（v11 以下）不受支持 |
