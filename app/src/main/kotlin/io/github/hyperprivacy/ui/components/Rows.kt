@@ -46,6 +46,7 @@ internal fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     summary: String? = null,
+    summaryColor: Color = Color.Unspecified,
 ) {
     Row(
         modifier = modifier
@@ -56,21 +57,26 @@ internal fun SwitchRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.Gutter),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TitleSummary(title, summary, Modifier.weight(1f))
+        TitleSummary(title, summary, Modifier.weight(1f), summaryColor)
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
-/** Title and summary stacked, using the standard row typography. */
+/** Title and summary stacked, using the standard row typography; [summaryColor] tints the summary. */
 @Composable
-internal fun TitleSummary(title: String, summary: String?, modifier: Modifier = Modifier) {
+internal fun TitleSummary(
+    title: String,
+    summary: String?,
+    modifier: Modifier = Modifier,
+    summaryColor: Color = Color.Unspecified,
+) {
     Column(modifier) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         if (summary != null) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = summaryColor.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant },
             )
         }
     }

@@ -40,6 +40,7 @@ import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.components.GroupedSurface
 import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.NavRow
+import io.github.hyperprivacy.ui.rootless.RootlessUi
 import io.github.hyperprivacy.ui.sampleState
 
 private class BadgeStyle(val icon: ImageVector, val container: Color, val content: Color)
@@ -107,27 +108,29 @@ internal class StatusActions(
     val onResume: () -> Unit = {},
     val onOpenConflicts: () -> Unit = {},
     val onDismissConflict: () -> Unit = {},
+    val onOpenRootless: () -> Unit = {},
 )
 
 /**
  * The Overview's first card: module state (or, while protection is paused, the paused banner with the way
- * back), and directly beneath it (same card) a row for installed apps missing from the LSPosed
+ * back), and directly beneath it (same card) the way into rootless mode while the module is inactive,
+ * a row for installed apps missing from the LSPosed
  * scope, the hint about an overlapping module and the attention entry when any rule needs a look.
  * Only the state title is a live region, so TalkBack announces state changes but not every change
  * of the blocked count.
  */
 @Composable
-internal fun StatusCard(state: UiState, actions: StatusActions, modifier: Modifier = Modifier) {
+internal fun StatusCard(
+    state: UiState,
+    actions: StatusActions,
+    modifier: Modifier = Modifier,
+    rootless: RootlessUi = RootlessUi(),
+) {
     val module = state.module
     val now = rememberNow(active = state.pauseCountdown)
     val paused = module.canEdit && ProtectionPause.isPaused(state.pausedUntil, now)
     var choosing by rememberSaveable { mutableStateOf(false) }
-    val rows = buildList {
-        add(CardRow.STATUS)
-        if (!state.scope.isEmpty) add(CardRow.SCOPE)
-        if (state.conflict != null && module.canEdit) add(CardRow.CONFLICT)
-        if (!state.attention.isEmpty && module.canEdit) add(CardRow.ATTENTION)
-    }
+    val rows = CardRow.of(state, rootless)
     Column(modifier) {
         rows.forEachIndexed { index, row ->
             GroupedSurface(index = index, count = rows.size) {
@@ -137,6 +140,8 @@ internal fun StatusCard(state: UiState, actions: StatusActions, modifier: Modifi
                     } else {
                         StatusRow(state, onPause = { choosing = true })
                     }
+
+                    CardRow.ROOTLESS -> RootlessRow(rootless, actions.onOpenRootless)
 
                     CardRow.SCOPE -> ScopeRow(state.scope, actions.onEnableScope)
 
@@ -160,7 +165,26 @@ internal fun StatusCard(state: UiState, actions: StatusActions, modifier: Modifi
     }
 }
 
-private enum class CardRow { STATUS, SCOPE, CONFLICT, ATTENTION }
+private enum class CardRow {
+    STATUS,
+    ROOTLESS,
+    SCOPE,
+    CONFLICT,
+    ATTENTION,
+    ;
+
+    companion object {
+        /** The rows the card shows, top to bottom. */
+        fun of(state: UiState, rootless: RootlessUi): List<CardRow> = buildList {
+            val module = state.module
+            add(STATUS)
+            if (module == ModuleState.INACTIVE && rootless.available) add(ROOTLESS)
+            if (!state.scope.isEmpty) add(SCOPE)
+            if (state.conflict != null && module.canEdit) add(CONFLICT)
+            if (!state.attention.isEmpty && module.canEdit) add(ATTENTION)
+        }
+    }
+}
 
 @Composable
 private fun StatusRow(state: UiState, onPause: () -> Unit) {

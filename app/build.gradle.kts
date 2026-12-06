@@ -72,10 +72,13 @@ android {
     defaultConfig {
         // Must stay under a namespace we own (GitHub org "hyprivacy") for the LSPosed module repo.
         applicationId = "io.github.hyprivacy"
+        // Side-by-side device test builds (`-Php.testSuffix=.rltest`): not activated in LSPosed,
+        // so rootless mode can be tested next to the installed module. Never set for releases.
+        providers.gradleProperty("hp.testSuffix").orNull?.let { applicationIdSuffix = it }
         minSdk = 34
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.6.0"
 
         // Native resolver hooks (rule native.dns): arm64-v8a only; other ABIs simply lack the
         // library and the rule reports itself as not active there.
@@ -128,6 +131,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Rootless mode's Shizuku UserService interface (io.github.hyperprivacy.rootless).
+        aidl = true
     }
 
     packaging {
@@ -189,6 +194,10 @@ dependencies {
 
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)
+
+    // Rootless mode: Binder IPC with the Shizuku service only, no network access.
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
