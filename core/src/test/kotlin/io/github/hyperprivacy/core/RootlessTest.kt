@@ -173,4 +173,121 @@ class RootlessTest {
         val targets = RootlessPlan.targets(listOf(other), master = true, isEnabled = { true }, facts = solo)
         assertTrue(targets.isEmpty())
     }
+
+    private fun firewall(id: String, vararg packages: String): Rule =
+        rules.first().copy(id = id, packages = packages.toSet())
+
+    private fun facts(vararg entries: Pair<String, PackageFacts>): (String) -> PackageFacts? {
+        val map = entries.toMap()
+        return { map[it] }
+    }
+
+    @Test
+    fun `a package targeted by an on and an off rule stays cut`() {
+        val on = firewall("a.on", "com.example.shared")
+        val off = firewall("a.off", "com.example.shared")
+        listOf(listOf(on, off), listOf(off, on)).forEach { pair ->
+            val targets = RootlessPlan.targets(pair, master = true, isEnabled = { it === on }, facts = solo)
+            assertEquals(1, targets.size)
+            assertTrue(targets.single().deny)
+        }
+    }
+
+    @Test
+    fun `mixed steps cut, restore and skip in one run`() {
+        val cutNow = firewall("r.cut", "com.example.cut")
+        val restore = firewall("r.restore", "com.example.restore")
+        val keptCut = firewall("r.kept", "com.example.kept")
+        val keptOpen = firewall("r.open", "com.example.open")
+        val on = setOf(cutNow, keptCut)
+        val targets = RootlessPlan.targets(
+            listOf(cutNow, restore, keptCut, keptOpen),
+            master = true,
+            isEnabled = { it in on },
+            facts = solo,
+        )
+        val current = mapOf(
+            "com.example.cut" to Networking.ALLOWED,
+            "com.example.restore" to Networking.DENIED,
+            "com.example.kept" to Networking.DENIED,
+            "com.example.open" to Networking.ALLOWED,
+        )
+        val steps = RootlessPlan.steps(targets, { current.getValue(it) }, chainEnabled = true)
+        assertFalse(steps.enableChain)
+        assertEquals(
+            setOf(Change("com.example.cut", allowed = false), Change("com.example.restore", allowed = true)),
+            steps.changes.toSet(),
+        )
+    }
+
+    @Test
+    fun `rule state branches`() {
+        val rule = firewall("s.one", "com.example.one")
+        val eligible = RootlessPlan.targets(listOf(rule), master = true, isEnabled = { true }, facts = solo)
+        assertEquals(RuleState.PENDING, RootlessPlan.ruleState(rule, true, eligible, { Networking.ALLOWED }, true))
+
+        val missing = RootlessPlan.targets(listOf(rule), master = true, isEnabled = { true }, facts = { null })
+        assertEquals(RuleState.NOT_INSTALLED, RootlessPlan.ruleState(rule, false, missing, { Networking.DENIED }, true))
+
+        val sharedFacts = facts("com.example.one" to PackageFacts(10_400, packagesSharingUid = 3))
+        val shared = RootlessPlan.targets(listOf(rule), master = true, isEnabled = { true }, facts = sharedFacts)
+        assertEquals(RuleState.UNSUPPORTED, RootlessPlan.ruleState(rule, false, shared, { Networking.DENIED }, true))
+    }
+
+    @Test
+    fun `multi-package rules aggregate their targets`() {
+        val rule = firewall("m.rule", "com.example.a", "com.example.b")
+        fun state(facts: (String) -> PackageFacts?, current: (String) -> Networking): RuleState {
+            val targets = RootlessPlan.targets(listOf(rule), master = true, isEnabled = { true }, facts = facts)
+            return RootlessPlan.ruleState(rule, true, targets, current, true)
+        }
+        val app = PackageFacts(10_500, packagesSharingUid = 1)
+        val sharedUid = PackageFacts(10_501, packagesSharingUid = 2)
+        val denied: (String) -> Networking = { Networking.DENIED }
+        assertEquals(RuleState.UNSUPPORTED, state(facts("com.example.b" to sharedUid), denied))
+        assertEquals(RuleState.BLOCKED, state(facts("com.example.a" to app), denied))
+        val both = facts("com.example.a" to app, "com.example.b" to app.copy(uid = 10_502))
+        val half: (String) -> Networking = { if (it == "com.example.a") Networking.DENIED else Networking.ALLOWED }
+        assertEquals(RuleState.PENDING, state(both, half))
+        assertEquals(RuleState.BLOCKED, state(both, denied))
+    }
+
+    @Test
+    fun `uid policy applies across users`() {
+        val rule = firewall("u.rule", "com.example.user")
+        fun eligibility(uid: Int, sharing: Int): Eligibility {
+            val facts = facts("com.example.user" to PackageFacts(uid, sharing))
+            return RootlessPlan.targets(listOf(rule), master = true, isEnabled = { true }, facts = facts)
+                .single().eligibility
+        }
+        assertEquals(Eligibility.ELIGIBLE, eligibility(110_245, 1))
+        assertEquals(Eligibility.UNSUPPORTED, eligibility(101_000, 1))
+        assertEquals(Eligibility.UNSUPPORTED, eligibility(10_245, 0))
+    }
+
+    @Test
+    fun `noisy, CRLF and empty outputs`() {
+        val pkg = "com.miui.analytics"
+        val noisy = "WARNING: linker: something\nchain:disabled? no\ncom.miui.analytics:deny\nextra"
+        assertEquals(Networking.DENIED, ShellFirewall.parseNetworking(pkg, noisy))
+        assertEquals(Networking.ALLOWED, ShellFirewall.parseNetworking(pkg, "com.miui.analytics:allow\r\n"))
+        assertEquals(Networking.UNKNOWN, ShellFirewall.parseNetworking(pkg, ""))
+        assertEquals(Networking.UNKNOWN, ShellFirewall.parseNetworking(pkg, "xcom.miui.analytics:deny"))
+        assertEquals(true, ShellFirewall.parseChainEnabled("noise\r\nchain:enabled\r\n"))
+        assertNull(ShellFirewall.parseChainEnabled(""))
+        assertNull(ShellFirewall.parseChainEnabled("chain:enabledness"))
+        val enabled = "noise\r\nEnabled networking for com.miui.analytics, appId 1\r\n"
+        assertTrue(ShellFirewall.isSetConfirmed(pkg, true, enabled))
+        assertFalse(ShellFirewall.isSetConfirmed(pkg, true, ""))
+    }
+
+    @Test
+    fun `package name boundaries`() {
+        val max = "a." + "b".repeat(253)
+        assertEquals(255, max.length)
+        assertTrue(ShellFirewall.isValidPackageName(max))
+        assertFalse(ShellFirewall.isValidPackageName(max + "c"))
+        assertFalse(ShellFirewall.isValidPackageName("com.1a"))
+        assertTrue(ShellFirewall.isValidPackageName("com.a1_b"))
+    }
 }
