@@ -31,6 +31,9 @@ internal object ShizukuGate {
     @Volatile
     private var packageManager: PackageManager? = null
 
+    /** Not the object's monitor: [init] holds that on the main thread. */
+    private val refreshLock = Any()
+
     private val handler: Handler by lazy {
         Handler(HandlerThread("HyperPrivacyShizuku").apply { start() }.looper)
     }
@@ -56,10 +59,10 @@ internal object ShizukuGate {
     }
 
     /** Re-reads the state (e.g. after the user installed or opened the manager). Binder calls: not on main. */
-    fun refresh(): ShizukuState {
-        val next = compute()
-        mutableStatus.value = next
-        return next
+    fun refresh(): ShizukuState = synchronized(refreshLock) {
+        // Computing and publishing together: a slower caller cannot overwrite a newer state (e.g. a
+        // binder death seen on the listener thread) with the stale one it computed before.
+        compute().also { mutableStatus.value = it }
     }
 
     /**

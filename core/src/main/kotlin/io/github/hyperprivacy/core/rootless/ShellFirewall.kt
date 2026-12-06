@@ -1,5 +1,7 @@
 package io.github.hyperprivacy.core.rootless
 
+import io.github.hyperprivacy.core.firewall.UidPolicy
+
 /**
  * The `cmd connectivity` shell commands rootless mode runs (through Shizuku, as shell uid 2000 or
  * root), and the parsing of their output. They drive the same kernel (BPF) chain the module uses in
@@ -99,6 +101,25 @@ public object ShellFirewall {
         FLAG_FALSE -> false
         else -> null
     }
+}
+
+/**
+ * Counts the packages on a uid through the shell: `cmd package list packages --uid <uid>` prints one
+ * `package:<pkg> uid:<uid>` line per package. Shell sees every package, so this is exact where this
+ * app's package visibility hides some (a shared user id with a single member, for instance).
+ */
+public object ShellPackages {
+    /** A regular application uid of any user: the only uids whose packages may be counted. */
+    public fun isAppUid(uid: Int): Boolean =
+        uid >= 0 && uid % UidPolicy.PER_USER_RANGE in UidPolicy.FIRST_APPLICATION_UID..UidPolicy.LAST_APPLICATION_UID
+
+    public fun packagesForUidArgv(uid: Int): List<String> {
+        require(isAppUid(uid)) { "not an app uid" }
+        return listOf(ShellFirewall.CMD, "package", "list", "packages", "--uid", uid.toString())
+    }
+
+    /** Number of `package:` lines in `list packages --uid` output (`0` for none). */
+    public fun parsePackageCount(output: String): Int = output.lineSequence().count { it.trim().startsWith("package:") }
 }
 
 /** A package's entry in the firewall chain, as read back from the device. */

@@ -3,6 +3,7 @@ package io.github.hyperprivacy.rootless
 import io.github.hyperprivacy.core.rootless.Networking
 import io.github.hyperprivacy.core.rootless.RootlessPlan
 import io.github.hyperprivacy.core.rootless.ShellFirewall
+import io.github.hyperprivacy.core.rootless.ShellPackages
 import java.io.Reader
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -14,9 +15,9 @@ import kotlin.system.exitProcess
  * proguard-rules.pro) in its own app_process running as shell (uid 2000) or root, with no
  * Application and no Context.
  *
- * It only runs the fixed `cmd connectivity` argv of [ShellFirewall], directly (no shell), and only
- * for catalog FIREWALL targets ([RootlessPlan.isTarget]). Nothing is thrown across the binder:
- * every call returns a result code or flag.
+ * It only runs the fixed argv of [ShellFirewall] and [ShellPackages], directly (no shell), and only
+ * for catalog FIREWALL targets ([RootlessPlan.isTarget]) or app uids ([ShellPackages.isAppUid]).
+ * Nothing is thrown across the binder: every call returns a result code, flag or count.
  */
 class RootlessService : IRootlessService.Stub() {
     /** Shizuku's documented contract: destroy() (transaction 16777114) ends this remote process. */
@@ -48,6 +49,13 @@ class RootlessService : IRootlessService.Stub() {
         val ran = run(ShellFirewall.getNetworkingArgv(packageName))
         if (ran.failure != null) return Networking.UNKNOWN.code
         return ShellFirewall.parseNetworking(packageName, ran.output).code
+    }
+
+    override fun countPackagesForUid(uid: Int): Int {
+        if (!ShellPackages.isAppUid(uid)) return COUNT_FAILED
+        val ran = run(ShellPackages.packagesForUidArgv(uid))
+        if (ran.failure != null || ran.exitCode != 0) return COUNT_FAILED
+        return ShellPackages.parsePackageCount(ran.output)
     }
 
     /** A finished command, or [failure] ([ShellFirewall.RESULT_TIMEOUT] / [ShellFirewall.RESULT_ERROR]). */
@@ -92,6 +100,7 @@ class RootlessService : IRootlessService.Stub() {
 
     private companion object {
         const val TIMEOUT_MS = 5_000L
+        const val COUNT_FAILED = -1
         const val READER_JOIN_MS = 1_000L
         const val MAX_OUTPUT = 4_096
         const val DRAIN_CHUNK = 1_024

@@ -7,6 +7,7 @@ import io.github.hyperprivacy.core.rootless.RootlessPlan.Eligibility
 import io.github.hyperprivacy.core.rootless.RootlessPlan.PackageFacts
 import io.github.hyperprivacy.core.rootless.RootlessPlan.RuleState
 import io.github.hyperprivacy.core.rootless.ShellFirewall
+import io.github.hyperprivacy.core.rootless.ShellPackages
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.core.rule.RuleKind
@@ -289,5 +290,21 @@ class RootlessTest {
         assertFalse(ShellFirewall.isValidPackageName(max + "c"))
         assertFalse(ShellFirewall.isValidPackageName("com.1a"))
         assertTrue(ShellFirewall.isValidPackageName("com.a1_b"))
+    }
+
+    @Test
+    fun `packages on a uid are counted from shell output`() {
+        assertEquals(
+            listOf("/system/bin/cmd", "package", "list", "packages", "--uid", "10106"),
+            ShellPackages.packagesForUidArgv(10_106),
+        )
+        assertEquals(1, ShellPackages.parsePackageCount("package:com.mobiletools.systemhelper uid:10106\n"))
+        assertEquals(2, ShellPackages.parsePackageCount("package:a.b uid:10200\r\npackage:c.d uid:10200\r\n"))
+        assertEquals(0, ShellPackages.parsePackageCount(""))
+        assertEquals(1, ShellPackages.parsePackageCount("WARNING: noise\n  package:a.b uid:10200\nError: x"))
+        assertTrue(ShellPackages.isAppUid(10_000))
+        assertTrue(ShellPackages.isAppUid(1_019_999))
+        listOf(-1, 0, 1000, 2000, 9_999, 20_000, 101_000).forEach { assertFalse(ShellPackages.isAppUid(it), "$it") }
+        assertThrows<IllegalArgumentException> { ShellPackages.packagesForUidArgv(1000) }
     }
 }

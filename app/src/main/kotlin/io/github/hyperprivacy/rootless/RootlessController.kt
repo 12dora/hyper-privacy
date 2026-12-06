@@ -60,6 +60,7 @@ internal class RootlessController(
     /** Confined to [worker]. */
     private var available = false
     private var applying = false
+    private var settled = false
 
     init {
         ShizukuGate.init(app)
@@ -132,6 +133,7 @@ internal class RootlessController(
             RootlessEngine.reconcile(app, store, available)
         } finally {
             applying = false
+            settled = true
         }
         render()
     }
@@ -153,6 +155,7 @@ internal class RootlessController(
             applying = applying,
             failed = !snapshot.ok,
             cleanupPending = store.cleanupPending,
+            settled = settled,
         )
     }
 

@@ -2,7 +2,8 @@ package io.github.hyperprivacy.rootless;
 
 /**
  * Rootless mode's Shizuku UserService (RootlessService), running as shell (uid 2000) or root.
- * Deliberately narrow: firewall-chain commands for catalog FIREWALL targets only, no generic exec.
+ * Deliberately narrow: firewall-chain commands for catalog FIREWALL targets and a package count per
+ * app uid, nothing else; no generic exec.
  * Methods never throw; they return ShellFirewall result codes or tri-state flags.
  */
 interface IRootlessService {
@@ -20,4 +21,7 @@ interface IRootlessService {
 
     /** The package's entry in the chain: a Networking code (FLAG_TRUE = allowed). */
     int getNetworking(String packageName) = 4;
+
+    /** Exact number of packages on an app uid (shell sees all packages); -1 on failure or a non-app uid. */
+    int countPackagesForUid(int uid) = 5;
 }
