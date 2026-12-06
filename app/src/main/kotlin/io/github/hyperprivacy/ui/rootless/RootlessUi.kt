@@ -67,6 +67,11 @@ internal data class RootlessUi(
      * unavailable): those apps stay offline until Shizuku is reachable again.
      */
     val cleanupPending: Boolean = false,
+    /**
+     * The first check after start-up is done (the module had its chance to bind): until then
+     * [available] is not meaningful yet, so the page must not act on it being `false`.
+     */
+    val settled: Boolean = false,
 ) {
     /** Rules currently verified as cut. */
     val blockedCount: Int get() = rules.count { it.state == RootlessRuleState.BLOCKED }

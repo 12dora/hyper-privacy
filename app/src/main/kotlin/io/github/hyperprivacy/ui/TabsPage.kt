@@ -119,8 +119,9 @@ private fun OverviewTab(state: UiState, shell: Shell) {
     }
     val rootless by shell.model.rootless.state.collectAsStateWithLifecycle()
     // The Overview entry shows what Shizuku does now; the rootless page refreshes itself.
-    LifecycleResumeEffect(rootless.available) {
-        if (rootless.available) shell.model.rootless.refresh()
+    // Keyed on the model, not on `available`: its first settle must not count as a resume.
+    LifecycleResumeEffect(shell.model.rootless) {
+        if (shell.model.rootless.state.value.available) shell.model.rootless.refresh()
         onPauseOrDispose {}
     }
     OverviewScreen(

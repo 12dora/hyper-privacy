@@ -18,7 +18,8 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
-    <!-- Only used while a timed pause is pending: its receiver is disabled otherwise (PauseAlarm). -->
+    <!-- Only used while a timed pause is pending, or while rootless mode is on (its receiver
+         and persisted retry job); disabled otherwise (PauseAlarm, RootlessSchedule). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Normal permission (API 33+), granted at install: resumes a timed pause on time. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -76,5 +77,23 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Rootless mode: starts this process after a reboot so a running Shizuku hands over its
+             binder and the firewall cuts are applied again. Enabled only while rootless mode is on
+             or a clean-up is pending (RootlessSchedule). -->
+        <receiver
+            android:name=".rootless.RootlessBootReceiver"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Rootless mode: periodic retry until this boot's cuts are verified (RootlessSchedule). -->
+        <service
+            android:name=".rootless.RootlessJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

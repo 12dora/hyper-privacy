@@ -29,12 +29,26 @@ internal class RootlessStore(context: Context) {
      */
     val cleanupPending: Boolean get() = prefs.getBoolean(CLEANUP_KEY, false)
 
+    /**
+     * The boot ([RootlessSchedule.bootCount]) in which a reconcile last verified every cut the
+     * switches want; reset by any switch write and by a failed apply. Cuts are lost on reboot, so
+     * only a match with the current boot means "nothing left to do".
+     */
+    val verifiedBoot: Int get() = prefs.getInt(VERIFIED_KEY, RootlessSchedule.NO_BOOT)
+
+    fun setVerifiedBoot(boot: Int) {
+        prefs.edit { putInt(VERIFIED_KEY, boot) }
+    }
+
     /** Changes with every switch write in this process. */
     val generation: Long get() = GENERATION.get()
 
     fun isEnabled(rule: Rule): Boolean = prefs.getBoolean(ConfigCodec.key(rule.id), rule.defaultOn)
 
-    /** Turning off marks the clean-up as pending in the same step, so no reconcile can miss it. */
+    /**
+     * Turning something off while rootless mode is on marks the clean-up as pending in the same
+     * step, so no reconcile can miss it. With the mode off nothing is cut, so nothing is pending.
+     */
     fun setEnabled(on: Boolean) {
         write(ENABLED_KEY, on)
     }
@@ -45,9 +59,11 @@ internal class RootlessStore(context: Context) {
 
     private fun write(key: String, on: Boolean) {
         synchronized(LOCK) {
+            val wasEnabled = prefs.getBoolean(ENABLED_KEY, false)
             prefs.edit {
                 putBoolean(key, on)
-                if (!on) putBoolean(CLEANUP_KEY, true)
+                if (!on && wasEnabled) putBoolean(CLEANUP_KEY, true)
+                putInt(VERIFIED_KEY, RootlessSchedule.NO_BOOT)
             }
             GENERATION.incrementAndGet()
         }
@@ -55,13 +71,14 @@ internal class RootlessStore(context: Context) {
 
     /**
      * Records the outcome of a reconcile that computed its targets at [generation]: [done] (the
-     * device matches the switches) clears [cleanupPending], otherwise it is set. Does nothing and
+     * device matches the switches, or a reboot removed every cut) clears [cleanupPending]; a
+     * failure leaves it as it is (a failed turn-on leaves nothing to clean up). Does nothing and
      * returns `false` when the switches changed meanwhile: the outcome is stale and the caller
      * must run again. Atomic with the switch writes.
      */
     fun settle(generation: Long, done: Boolean): Boolean = synchronized(LOCK) {
         if (GENERATION.get() != generation) return@synchronized false
-        prefs.edit { putBoolean(CLEANUP_KEY, !done) }
+        if (done) prefs.edit { putBoolean(CLEANUP_KEY, false) }
         true
     }
 
@@ -69,6 +86,7 @@ internal class RootlessStore(context: Context) {
         const val FILE_NAME = "rootless"
         const val ENABLED_KEY = "enabled"
         const val CLEANUP_KEY = "cleanup"
+        const val VERIFIED_KEY = "verified_boot"
 
         /** Shared by every instance: they all edit the same (process-cached) preferences file. */
         val LOCK = Any()

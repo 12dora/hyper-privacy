@@ -69,7 +69,7 @@ internal fun RootlessScreen(model: RootlessModel, onBack: () -> Unit, modifier: 
         onPauseOrDispose {}
     }
     // The module took over (or a restored page outlived it): nothing to set up here any more.
-    LaunchedEffect(ui.available) { if (!ui.available) onBack() }
+    LaunchedEffect(ui.settled, ui.available) { if (ui.settled && !ui.available) onBack() }
     val actions = remember(model, onBack) {
         RootlessActions(
             onBack = onBack,
