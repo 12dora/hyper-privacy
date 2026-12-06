@@ -34,6 +34,7 @@ import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.app.AppScreen
 import io.github.hyperprivacy.ui.detail.RuleDetailScreen
 import io.github.hyperprivacy.ui.health.HealthScreen
+import io.github.hyperprivacy.ui.rootless.RootlessScreen
 import io.github.hyperprivacy.ui.search.SearchScreen
 import io.github.hyperprivacy.ui.settings.EndpointsScreen
 import io.github.hyperprivacy.ui.settings.SettingsScreen
@@ -187,6 +188,26 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
 
         Route.Endpoints -> EndpointsScreen(state, model::refreshObserved, model::clearObserved, nav::pop, modifier)
 
+        Route.Conflicts -> ConflictsPage(state, shell, modifier)
+
+        Route.Rootless -> RootlessScreen(model.rootless, nav::pop, modifier)
+
+        is Route.App, Route.AppDefaults, Route.Allowlist, is Route.UserApp, is Route.RuleDetail ->
+            DetailPage(route, state, shell, modifier)
+
+        // The root is shown by TabsPage, never as a pushed page.
+        Route.Tabs -> Unit
+    }
+}
+
+/** The pages about one rule or app, and the lists that edit what apps start with. */
+@Composable
+private fun DetailPage(route: Route, state: UiState, shell: Shell, modifier: Modifier) {
+    val model = shell.model
+    val nav = shell.nav
+    val toggleRule: (String, Boolean) -> Unit = { id, on -> model.setRulesEnabled(listOf(id), on) }
+    val openRule: (String) -> Unit = { nav.push(Route.RuleDetail(it)) }
+    when (route) {
         // Until the first state arrives there is nothing to show, and "not found" would flash.
         is Route.App -> if (state.loaded) {
             AppScreen(route.packageName, state, toggleRule, openRule, nav::pop, modifier)
@@ -195,8 +216,6 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
         Route.AppDefaults -> AppDefaultsPage(state, model.trackers, nav, modifier)
 
         Route.Allowlist -> AllowlistPage(state, model.trackers, nav, modifier)
-
-        Route.Conflicts -> ConflictsPage(state, shell, modifier)
 
         is Route.UserApp -> UserAppPage(route.packageName, state, model.trackers, nav, shell.apps, modifier)
 
@@ -210,8 +229,7 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
             )
         }
 
-        // The root is shown by TabsPage, never as a pushed page.
-        Route.Tabs -> Unit
+        else -> Unit
     }
 }
 

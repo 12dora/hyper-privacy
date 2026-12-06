@@ -35,6 +35,7 @@ import io.github.hyperprivacy.ui.components.TabTopBar
 import io.github.hyperprivacy.ui.components.countString
 import io.github.hyperprivacy.ui.components.groupedItems
 import io.github.hyperprivacy.ui.components.listPadding
+import io.github.hyperprivacy.ui.rootless.RootlessUi
 import io.github.hyperprivacy.ui.sampleState
 
 private const val STATUS_KEY = "status"
@@ -62,6 +63,7 @@ internal fun OverviewScreen(
     state: UiState,
     actions: OverviewActions,
     modifier: Modifier = Modifier,
+    rootless: RootlessUi = RootlessUi(),
     blockedTotal: Long = state.totalHits,
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
@@ -83,7 +85,7 @@ internal fun OverviewScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { inner ->
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = listPadding(inner)) {
-            item(key = STATUS_KEY, contentType = STATUS_KEY) { StatusCard(state, actions.status) }
+            item(key = STATUS_KEY, contentType = STATUS_KEY) { StatusCard(state, actions.status, rootless = rootless) }
             if (state.loaded) {
                 item(key = COVERAGE_KEY) { SectionHeader(stringResource(R.string.overview_coverage)) }
                 groupedItems(rows, key = { "coverage/$it" }) { row -> CoverageItem(row, state, blockedTotal, actions) }

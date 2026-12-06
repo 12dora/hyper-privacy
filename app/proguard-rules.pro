@@ -30,3 +30,17 @@
 -keep class io.github.hyperprivacy.xposed.NativeResolver {
     native <methods>;
 }
+
+# Rootless mode: Shizuku starts the UserService in its own app_process by class name (from
+# Shizuku.UserServiceArgs) and calls its no-arg constructor reflectively; R8 cannot see either.
+-keep class io.github.hyperprivacy.rootless.RootlessService {
+    public <init>();
+}
+
+# Shizuku's client talks to its server over AIDL and the server finds ShizukuProvider by name. Its
+# consumer rules were not verified, so keep the names of whatever of it is used (unused parts may
+# still be removed, so nothing extra has to be traced).
+-keep,allowshrinking class rikka.shizuku.** { *; }
+-keep,allowshrinking class moe.shizuku.server.** { *; }
+-dontwarn rikka.shizuku.**
+-dontwarn moe.shizuku.server.**
