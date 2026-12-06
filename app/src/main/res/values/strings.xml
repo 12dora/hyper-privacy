@@ -429,4 +429,28 @@
     <string name="backup_invalid">Not a HyperPrivacy configuration file</string>
     <string name="backup_newer">File is from a newer version; update the app</string>
     <string name="backup_unreadable">Couldn\'t read the file</string>
+
+    <!-- Rootless mode -->
+    <string name="rootless_title">Rootless mode</string>
+    <string name="rootless_entry_off">Block vendor reporting apps via Shizuku</string>
+    <plurals name="rootless_entry_active">
+        <item quantity="one">%1$d app blocked</item>
+        <item quantity="other">%1$d apps blocked</item>
+    </plurals>
+    <string name="rootless_entry_warning">Not active. Check Shizuku</string>
+    <string name="rootless_shizuku" translatable="false">Shizuku</string>
+    <string name="rootless_shizuku_missing">Not installed</string>
+    <string name="rootless_shizuku_stopped">Not running</string>
+    <string name="rootless_shizuku_denied">Permission required</string>
+    <string name="rootless_shizuku_ready">Connected</string>
+    <string name="rootless_action_install">Install</string>
+    <string name="rootless_action_start">Start</string>
+    <string name="rootless_action_grant">Grant</string>
+    <string name="rootless_enable">Rootless protection</string>
+    <string name="rootless_failed">Couldn\'t apply. Check Shizuku and try again</string>
+    <string name="rootless_retry">Retry</string>
+    <string name="rootless_cleanup">Some apps stay offline until Shizuku runs</string>
+    <string name="rootless_rules">Rules</string>
+    <string name="rootless_rule_unsupported">Not supported</string>
+    <string name="rootless_note">Only cuts network access of vendor reporting apps. Start Shizuku again after each reboot. Other features require root and LSPosed.</string>
 </resources>

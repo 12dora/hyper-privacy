@@ -392,4 +392,26 @@
     <string name="backup_invalid">这不是 HyperPrivacy 配置文件</string>
     <string name="backup_newer">文件来自更新版本，请先更新应用</string>
     <string name="backup_unreadable">无法读取该文件</string>
+
+    <!-- 免 Root 模式 -->
+    <string name="rootless_title">免 Root 模式</string>
+    <string name="rootless_entry_off">通过 Shizuku 禁止系统上报应用联网</string>
+    <plurals name="rootless_entry_active">
+        <item quantity="other">已拦截 %1$d 个应用</item>
+    </plurals>
+    <string name="rootless_entry_warning">未生效，请检查 Shizuku</string>
+    <string name="rootless_shizuku_missing">未安装</string>
+    <string name="rootless_shizuku_stopped">未运行</string>
+    <string name="rootless_shizuku_denied">需要授权</string>
+    <string name="rootless_shizuku_ready">已连接</string>
+    <string name="rootless_action_install">安装</string>
+    <string name="rootless_action_start">启动</string>
+    <string name="rootless_action_grant">授权</string>
+    <string name="rootless_enable">免 Root 防护</string>
+    <string name="rootless_failed">未能生效，请检查 Shizuku 后重试</string>
+    <string name="rootless_retry">重试</string>
+    <string name="rootless_cleanup">部分应用仍处于断网状态，启动 Shizuku 后恢复</string>
+    <string name="rootless_rules">规则</string>
+    <string name="rootless_rule_unsupported">不支持</string>
+    <string name="rootless_note">仅对系统上报应用断网，重启后需重新启动 Shizuku；其余功能需 Root 与 LSPosed。</string>
 </resources>

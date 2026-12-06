@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.home.OverviewActions
@@ -108,15 +110,23 @@ private fun OverviewTab(state: UiState, shell: Shell) {
                 onResume = model.pause::resume,
                 onOpenConflicts = { shell.nav.push(Route.Conflicts) },
                 onDismissConflict = model.conflicts::dismiss,
+                onOpenRootless = { shell.nav.push(Route.Rootless) },
             ),
             onOpenSettings = { shell.nav.push(Route.Settings) },
             onOpenSystem = { shell.tab = Tab.SYSTEM },
             onOpenApps = { shell.tab = Tab.APPS },
         )
     }
+    val rootless by shell.model.rootless.state.collectAsStateWithLifecycle()
+    // The Overview entry shows what Shizuku does now; the rootless page refreshes itself.
+    LifecycleResumeEffect(rootless.available) {
+        if (rootless.available) shell.model.rootless.refresh()
+        onPauseOrDispose {}
+    }
     OverviewScreen(
         state = state,
         actions = actions,
+        rootless = rootless,
         blockedTotal = state.totalHits + state.protectedHits,
         listState = shell.overview.list,
         barState = shell.overview.bar,
