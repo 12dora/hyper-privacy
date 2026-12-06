@@ -17,9 +17,11 @@ import io.github.hyperprivacy.core.health.SystemHalf
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.system.AppListConfig
 import io.github.hyperprivacy.core.tracker.TrackerProtection
+import io.github.hyperprivacy.rootless.RootlessController
 import io.github.hyperprivacy.status.StatusStore
 import io.github.hyperprivacy.status.systemReport
 import io.github.hyperprivacy.ui.apps.TrackerController
+import io.github.hyperprivacy.ui.rootless.RootlessModel
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -130,6 +132,9 @@ internal class MainViewModel(application: Application) :
         moduleVersion = { backend?.versionName.orEmpty() },
         onChange = { rebuildRequests.trySend(Unit) },
     )
+
+    /** Rootless mode: the firewall rules applied through Shizuku while the module is inactive. */
+    override val rootless: RootlessModel = RootlessController(context = application, scope = viewModelScope)
 
     init {
         viewModelScope.launch(worker) {
