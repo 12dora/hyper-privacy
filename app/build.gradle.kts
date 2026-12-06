@@ -72,6 +72,9 @@ android {
     defaultConfig {
         // Must stay under a namespace we own (GitHub org "hyprivacy") for the LSPosed module repo.
         applicationId = "io.github.hyprivacy"
+        // Side-by-side device test builds (`-Php.testSuffix=.rltest`): not activated in LSPosed,
+        // so rootless mode can be tested next to the installed module. Never set for releases.
+        providers.gradleProperty("hp.testSuffix").orNull?.let { applicationIdSuffix = it }
         minSdk = 34
         targetSdk = 37
         versionCode = 7
