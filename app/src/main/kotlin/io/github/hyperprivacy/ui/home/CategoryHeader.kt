@@ -12,14 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +41,7 @@ import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.ui.CategoryGroup
 import io.github.hyperprivacy.ui.Dimens
+import io.github.hyperprivacy.ui.components.ConfirmDialog
 import io.github.hyperprivacy.ui.components.IconBadge
 import io.github.hyperprivacy.ui.components.icon
 import io.github.hyperprivacy.ui.components.labelRes
@@ -183,26 +182,17 @@ internal fun BulkToggleDialog(
     } else {
         base
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (request.enable) R.string.category_enable_title else R.string.category_disable_title,
-                    name,
-                ),
-            )
-        },
-        text = { Text(body) },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(targets.map { it.id }) }, enabled = targets.isNotEmpty()) {
-                Text(
-                    stringResource(
-                        if (request.enable) R.string.category_enable_confirm else R.string.category_disable_confirm,
-                    ),
-                )
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ConfirmDialog(
+        title = stringResource(
+            if (request.enable) R.string.category_enable_title else R.string.category_disable_title,
+            name,
+        ),
+        body = body,
+        confirmLabel = stringResource(
+            if (request.enable) R.string.category_enable_confirm else R.string.category_disable_confirm,
+        ),
+        onConfirm = { onConfirm(targets.map { it.id }) },
+        onDismiss = onDismiss,
+        confirmEnabled = targets.isNotEmpty(),
     )
 }

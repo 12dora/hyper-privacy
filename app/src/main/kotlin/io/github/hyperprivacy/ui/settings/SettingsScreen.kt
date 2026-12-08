@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -45,6 +44,7 @@ import io.github.hyperprivacy.ui.Dimens
 import io.github.hyperprivacy.ui.HyperPrivacyTheme
 import io.github.hyperprivacy.ui.UiState
 import io.github.hyperprivacy.ui.components.BackButton
+import io.github.hyperprivacy.ui.components.ConfirmDialog
 import io.github.hyperprivacy.ui.components.NavRow
 import io.github.hyperprivacy.ui.components.SectionHeader
 import io.github.hyperprivacy.ui.components.SwitchRow
@@ -317,12 +317,12 @@ private fun openLink(context: Context, url: String, unavailable: String) {
 
 @Composable
 private fun ResetDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_reset_title)) },
-        text = { Text(stringResource(R.string.settings_reset_body)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.settings_reset_confirm)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ConfirmDialog(
+        title = stringResource(R.string.settings_reset_title),
+        body = stringResource(R.string.settings_reset_body),
+        confirmLabel = stringResource(R.string.settings_reset_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

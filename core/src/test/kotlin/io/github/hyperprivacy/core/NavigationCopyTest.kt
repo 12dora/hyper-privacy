@@ -84,7 +84,7 @@ class NavigationCopyTest {
         assertEquals("拦截统计", zh["blocked_title"])
         assertEquals("清空拦截计数？", zh["blocked_clear_title"])
         assertEquals("Clear block counts?", en["blocked_clear_title"])
-        assertEquals("计数将从零开始，规则与健康检测不受影响。", zh["blocked_clear_body"])
+        assertEquals("计数将清零，不影响规则与健康检测。", zh["blocked_clear_body"])
         assertEquals("Counts restart from zero. Rules and health checks are unaffected.", en["blocked_clear_body"])
         assertEquals("清空", zh["blocked_clear"])
         assertEquals("暂无拦截记录", zh["blocked_empty"])
