@@ -115,6 +115,11 @@ private fun OverviewTab(state: UiState, shell: Shell) {
             onOpenSettings = { shell.nav.push(Route.Settings) },
             onOpenSystem = { shell.tab = Tab.SYSTEM },
             onOpenApps = { shell.tab = Tab.APPS },
+            onOpenBlocked = {
+                // Opened anew from Overview: the first view, folded, at the top.
+                shell.blocked.reset()
+                shell.nav.push(Route.Blocked)
+            },
         )
     }
     val rootless by shell.model.rootless.state.collectAsStateWithLifecycle()

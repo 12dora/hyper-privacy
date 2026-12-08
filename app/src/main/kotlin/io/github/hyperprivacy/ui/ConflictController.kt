@@ -3,7 +3,9 @@ package io.github.hyperprivacy.ui
 import android.content.Context
 import androidx.core.content.edit
 import io.github.hyperprivacy.conflict.ModuleScanner
+import io.github.hyperprivacy.core.conflict.ConflictFix
 import io.github.hyperprivacy.core.conflict.DeclaredScope
+import io.github.hyperprivacy.core.conflict.OurSide
 import io.github.hyperprivacy.core.conflict.OverlapArea
 import io.github.hyperprivacy.core.conflict.OverlapHit
 import io.github.hyperprivacy.core.conflict.SwitchOff
@@ -21,7 +23,8 @@ import kotlinx.coroutines.withContext
  * A dismissed hint stays dismissed for the modules and areas it named (stored locally, never in
  * the remote preferences); a module that appears later, or a known one found doing more, raises it
  * again. Settings and the detail page list every module, dismissed or not. The scopes modules
- * declare are read only when the detail page asks ([loadScopes]).
+ * declare are read with every scan (cached per build by the scanner), so the hint can tell which
+ * modules this module no longer conflicts with; until read, a scope is [DeclaredScope.Unknown].
  */
 internal class ConflictController(
     context: Context,
@@ -36,13 +39,15 @@ internal class ConflictController(
     private val dismissedStore by lazy { appContext.getSharedPreferences(DISMISSED_FILE, Context.MODE_PRIVATE) }
     private var hits: List<OverlapHit> = emptyList()
 
+    /** The modules and areas the hint showed last ([ui]); worker only. */
+    private var shown: List<ConflictModule> = emptyList()
+
     /**
-     * Declared scopes by package, read once the detail page asked ([scopesWanted]) and again after
-     * every scan, so a module found later or updated meanwhile is covered (the scanner caches per
-     * build, so an unchanged module costs nothing). Worker only.
+     * Declared scopes by package, read after every scan, so a module found later or updated
+     * meanwhile is covered (the scanner caches per build, so an unchanged module costs one package
+     * lookup). Worker only.
      */
     private var scopes: Map<String, DeclaredScope> = emptyMap()
-    private var scopesWanted = false
 
     /** A scan is running; a refresh meanwhile only asks for one more pass ([again]). Both on [worker]. */
     private var scanning = false
@@ -65,7 +70,7 @@ internal class ConflictController(
                     hits = withContext(Dispatchers.IO) {
                         runCatching { scanner.overlapping() }.getOrDefault(emptyList())
                     }
-                    if (scopesWanted) scopes = scanner.scopesOf(hits)
+                    scopes = scanner.scopesOf(hits)
                     onChange()
                 } while (again)
             } finally {
@@ -76,7 +81,8 @@ internal class ConflictController(
 
     override fun dismiss() {
         scope.launch(worker) {
-            val all = dismissed() + hits.flatMap { hit -> hit.areas.map { dismissKey(hit.packageName, it) } }
+            // Only what the hint showed: an area left out as resolved comes back if it conflicts again.
+            val all = dismissed() + shown.flatMap { module -> module.areas.map { dismissKey(module.packageName, it) } }
             runCatching { dismissedStore.edit { putStringSet(DISMISSED_KEY, all) } }
             onChange()
         }
@@ -89,30 +95,21 @@ internal class ConflictController(
         }
     }
 
-    override fun loadScopes() {
-        scope.launch(worker) {
-            scopesWanted = true
-            val asked = hits
-            val loaded = scanner.scopesOf(asked)
-            // A scan finished meanwhile and read the scopes of what it found: those are newer.
-            scopes = if (hits == asked) {
-                loaded
-            } else {
-                hits.mapNotNull { hit ->
-                    (scopes[hit.packageName] ?: loaded[hit.packageName])?.let { hit.packageName to it }
-                }.toMap()
-            }
-            onChange()
-        }
-    }
-
-    /** The hint to show, or `null`. */
-    fun ui(): ConflictUi? {
+    /**
+     * The hint to show, or `null`: modules and areas not dismissed and where something of this
+     * module, as [ours] says, still conflicts ([ConflictFix.unresolved], what the detail page's fix
+     * would turn off). [ours] `null` (not readable) keeps every area: the hint may stay too long,
+     * never hide wrongly. Remembers what it returned for [dismiss].
+     */
+    fun ui(ours: OurSide?): ConflictUi? {
         val seen = dismissed()
         val visible = modules().map { module ->
-            module.copy(areas = module.areas.filter { dismissKey(module.packageName, it) !in seen })
+            val open = module.areas.filter { dismissKey(module.packageName, it) !in seen }
+            module.copy(areas = if (ours == null) open else ConflictFix.unresolved(module.scope, open, ours))
         }
-        return ConflictUi.of(visible)
+        val hint = ConflictUi.of(visible)
+        shown = hint?.modules.orEmpty()
+        return hint
     }
 
     /** Every overlapping module, dismissed ones included, or `null` when there is none. */

@@ -17,12 +17,14 @@ import io.github.hyperprivacy.core.tracker.TrackerProtection
 import io.github.hyperprivacy.core.tracker.TrackerRules
 import io.github.hyperprivacy.core.tracker.TrackerSdk
 import io.github.hyperprivacy.core.tracker.Trackers
+import io.github.hyperprivacy.status.HitRow
 import io.github.hyperprivacy.ui.apps.AppRuleUi
 import io.github.hyperprivacy.ui.apps.AppsUi
 import io.github.hyperprivacy.ui.apps.ScanState
 import io.github.hyperprivacy.ui.apps.SdkUi
 import io.github.hyperprivacy.ui.apps.SuspectUi
 import io.github.hyperprivacy.ui.apps.UserAppUi
+import io.github.hyperprivacy.ui.blocked.blockedStats
 
 /** What the user changed in demo mode; everything else is the sample data's default. Main thread only. */
 internal class DemoSwitches(
@@ -31,6 +33,8 @@ internal class DemoSwitches(
     var diagnosticMode: Boolean = false,
     var conflictDismissed: Boolean = false,
     var observedCleared: Boolean = false,
+    /** When the demo's counts were cleared; `null`: never, the sample counts show. */
+    var hitsClearedAt: Long? = null,
     /** The user's own allowlist; `null`: the built-in one. */
     var allowlist: Set<String>? = null,
 ) {
@@ -76,9 +80,14 @@ internal class DemoData(private val language: String) {
                 pending -> Health.NEEDS_REVIEW
                 else -> null
             }
-            item(rule, index, enabled, flagged)
+            item(rule, index, enabled, flagged, cleared = switches.hitsClearedAt != null)
         }
         val users = apps(switches)
+        val protectedRows = users.apps.filter { it.protected }.flatMap { app ->
+            app.sdks.map { HitRow(app.packageName, TrackerProtection.ruleId(it.id), it.hits) } +
+                HitRow(app.packageName, TrackerOrigin.SUSPECT_RULE_ID, app.suspectHits)
+        }.filter { it.hits > 0 }
+        val labelOf = users.apps.associate { it.packageName to it.label }
         return UiState(
             loaded = true,
             module = ModuleState.ACTIVE,
@@ -89,6 +98,8 @@ internal class DemoData(private val language: String) {
             rules = items,
             enabledCount = items.count { it.enabled },
             totalHits = items.sumOf { it.hits },
+            protectedHits = protectedRows.sumOf { it.hits },
+            blocked = blockedStats(items, protectedRows, { labelOf[it] ?: it }, switches.hitsClearedAt),
             attention = attentionOf(items, suspected = 0),
             diagnosticMode = switches.diagnosticMode,
             selfHidden = switches.selfHidden,
@@ -110,8 +121,9 @@ internal class DemoData(private val language: String) {
         },
     )
 
-    private fun item(rule: Rule, index: Int, enabled: Boolean, flagged: Health?): RuleItem {
-        val hits = if (enabled && index % HIT_EVERY == 0) HIT_BASE + index * HIT_STEP % HIT_SPREAD else 0L
+    private fun item(rule: Rule, index: Int, enabled: Boolean, flagged: Health?, cleared: Boolean): RuleItem {
+        val counting = enabled && !cleared && index % HIT_EVERY == 0
+        val hits = if (counting) HIT_BASE + index * HIT_STEP % HIT_SPREAD else 0L
         val status = if (enabled) DisplayStatus.ACTIVE else DisplayStatus.NOT_RUN
         val health = when {
             flagged != null -> flagged
@@ -153,6 +165,7 @@ internal class DemoData(private val language: String) {
 
     private fun userApp(app: DemoUserApp, switches: DemoSwitches): UserAppUi {
         val pkg = app.packageName
+        val counting = switches.hitsClearedAt == null
         val sdks = app.sdks.flatMap { (category, count) -> sdksOf(category, count) }.mapIndexed { i, sdk ->
             val blocked = switches.appSwitches[TrackerProtection.blockKey(pkg, sdk.id)] ?: sdk.defaultBlock
             SdkUi(
@@ -162,7 +175,7 @@ internal class DemoData(private val language: String) {
                 blockable = sdk.switchable,
                 defaultBlock = sdk.defaultBlock,
                 blocked = sdk.switchable && blocked,
-                hits = if (app.protected && sdk.switchable && blocked) SDK_HITS / (i + 1) else 0L,
+                hits = if (counting && app.protected && sdk.switchable && blocked) SDK_HITS / (i + 1) else 0L,
             )
         }
         val appRules = Catalog.protectedAppRules.map { rule ->
@@ -184,7 +197,7 @@ internal class DemoData(private val language: String) {
             hideApps = switches.appSwitches[AppListConfig.hideKey(pkg)] ?: app.hideApps,
             strict = switches.appSwitches[AppListConfig.strictKey(pkg)] ?: false,
             suspects = suspects,
-            suspectHits = app.suspectHits,
+            suspectHits = if (counting) app.suspectHits else 0L,
         )
     }
 

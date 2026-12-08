@@ -138,7 +138,7 @@ internal class RuleCatalogView(
                 packageName = app.packageName,
                 label = app.label,
                 status = status,
-                hits = stored?.totalHits ?: 0,
+                hits = stored?.displayedHits ?: 0,
                 health = health[app.packageName] ?: fallbackHealth(status),
             )
         }

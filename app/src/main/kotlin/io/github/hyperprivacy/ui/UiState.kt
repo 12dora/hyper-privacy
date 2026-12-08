@@ -9,6 +9,7 @@ import io.github.hyperprivacy.core.health.RebootReason
 import io.github.hyperprivacy.core.rule.Category
 import io.github.hyperprivacy.core.rule.Rule
 import io.github.hyperprivacy.core.status.DisplayStatus
+import io.github.hyperprivacy.ui.blocked.BlockedStats
 
 /** Whether the module is working, as far as the app can tell. */
 internal enum class ModuleState(val canEdit: Boolean) {
@@ -128,7 +129,7 @@ internal data class ConflictModule(
     val packageName: String,
     val label: String,
     val areas: List<OverlapArea>,
-    /** The apps the module declares it hooks, once read ([ConflictModel.loadScopes]). */
+    /** The apps the module declares it hooks, read with every scan ([ConflictController]). */
     val scope: DeclaredScope = DeclaredScope.Unknown,
     /** [scope] has been read ([DeclaredScope.Unknown] then means the module declares nothing usable). */
     val scopeLoaded: Boolean = false,
@@ -180,6 +181,8 @@ internal data class UiState(
     val totalHits: Long = 0,
     /** Hits reported by protected user apps, read from the status store (not from the Apps tab). */
     val protectedHits: Long = 0,
+    /** What was blocked how often since the counts were last cleared, for the blocked-count page. */
+    val blocked: BlockedStats = BlockedStats(),
     val attention: Attention = Attention(),
     val diagnosticMode: Boolean = false,
     /** `applist.self.hide`: the module's package is hidden from third-party apps (system_server). */

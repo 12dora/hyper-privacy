@@ -32,6 +32,17 @@ import io.github.hyperprivacy.ui.HyperPrivacyTheme
 @Composable
 internal fun ViewSwitcher(view: SystemView, onViewChange: (SystemView) -> Unit, modifier: Modifier = Modifier) {
     val options = listOf(SystemView.CATEGORY to R.string.view_by_category, SystemView.APP to R.string.view_by_app)
+    OptionSwitcher(options, view, onViewChange, modifier)
+}
+
+/** [ViewSwitcher] over any two [options] (value to label), for pages with their own views. */
+@Composable
+internal fun <T> OptionSwitcher(
+    options: List<Pair<T, Int>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // The outer box is the touch height; the track is drawn centered inside it at the visual height.
     Box(
         modifier = modifier
@@ -49,8 +60,8 @@ internal fun ViewSwitcher(view: SystemView, onViewChange: (SystemView) -> Unit, 
             options.forEach { (option, label) ->
                 SwitcherOption(
                     label = stringResource(label),
-                    selected = view == option,
-                    onSelect = { onViewChange(option) },
+                    selected = selected == option,
+                    onSelect = { onSelect(option) },
                     modifier = Modifier.weight(1f),
                 )
             }
