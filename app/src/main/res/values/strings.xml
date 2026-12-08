@@ -25,6 +25,25 @@
     <string name="overview_apps_none">No apps protected yet</string>
     <string name="overview_blocked">Blocked</string>
 
+    <!-- Blocked counts -->
+    <string name="blocked_title">Blocked</string>
+    <string name="blocked_since">Since %1$s</string>
+    <string name="blocked_by_rule">By rule</string>
+    <string name="blocked_third_party">Third-party apps</string>
+    <plurals name="blocked_show_all_rules">
+        <item quantity="one">Show all %1$d</item>
+        <item quantity="other">Show all %1$d</item>
+    </plurals>
+    <plurals name="blocked_show_all_apps">
+        <item quantity="one">Show all %1$d</item>
+        <item quantity="other">Show all %1$d</item>
+    </plurals>
+    <string name="blocked_show_less">Show less</string>
+    <string name="blocked_empty">Nothing blocked yet</string>
+    <string name="blocked_clear">Clear</string>
+    <string name="blocked_clear_title">Clear block counts?</string>
+    <string name="blocked_clear_body">Counts restart from zero. Rules and health checks are unaffected.</string>
+
     <!-- Module state -->
     <string name="module_checking">Checking status</string>
     <string name="module_active">Protection is on</string>
@@ -361,6 +380,7 @@
     <string name="conflict_detail_title">Overlapping modules</string>
     <string name="conflict_detail_intro_body">These modules overlap with this one. With both active, the problems below can occur; keep only one active.</string>
     <string name="conflict_detail_empty">No overlapping modules found</string>
+    <string name="conflict_resolved">No conflicts now</string>
     <string name="conflict_applist_body">Both hide the app list: more apps may be hidden, and they can stay hidden after this module stops hiding them.</string>
     <string name="conflict_ads_body">Both block ads: when an app misbehaves, it is hard to tell which side blocked it.</string>
     <string name="conflict_privacy_body">Both block privacy reporting: one request may be handled twice, which makes problems harder to trace.</string>

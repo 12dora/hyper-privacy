@@ -32,6 +32,9 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.app.AppScreen
+import io.github.hyperprivacy.ui.blocked.BlockedMemory
+import io.github.hyperprivacy.ui.blocked.BlockedScreen
+import io.github.hyperprivacy.ui.blocked.rememberBlockedMemory
 import io.github.hyperprivacy.ui.detail.RuleDetailScreen
 import io.github.hyperprivacy.ui.health.HealthScreen
 import io.github.hyperprivacy.ui.rootless.RootlessScreen
@@ -88,6 +91,8 @@ internal class Shell(
     val overview: TabScroll,
     val system: SystemMemory,
     val apps: AppsMemory,
+    /** The blocked-count page's view, unfolded groups and position, kept while a rule is open over it. */
+    val blocked: BlockedMemory,
     val snackbar: SnackbarHostState,
     /** Outlives every page: work started from a page (a write, its undo snackbar) is not cut short by leaving it. */
     val scope: CoroutineScope,
@@ -139,10 +144,11 @@ internal fun AppNavigation(model: UiModel) {
     val overview = rememberTabScroll()
     val system = rememberSystemMemory()
     val apps = rememberAppsMemory()
+    val blocked = rememberBlockedMemory()
     val snackbar = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
-    val shell = remember(model, stackHolder, tabHolder, overview, system, apps, snackbar, shellScope) {
-        Shell(model, Navigator(stackHolder), tabHolder, overview, system, apps, snackbar, shellScope)
+    val shell = remember(model, stackHolder, tabHolder, overview, system, apps, blocked, snackbar, shellScope) {
+        Shell(model, Navigator(stackHolder), tabHolder, overview, system, apps, blocked, snackbar, shellScope)
     }
     ScopeMessages(shell)
     // Default unfolding is a one-off effect of the first state, not a write made while composing.
@@ -187,6 +193,8 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
         Route.Health -> HealthScreen(state, openRule, rememberReportExport(model), nav::pop, modifier)
 
         Route.Endpoints -> EndpointsScreen(state, model::refreshObserved, model::clearObserved, nav::pop, modifier)
+
+        Route.Blocked -> BlockedScreen(state, openRule, model.counts::clear, nav::pop, modifier, shell.blocked)
 
         Route.Conflicts -> ConflictsPage(state, shell, modifier)
 

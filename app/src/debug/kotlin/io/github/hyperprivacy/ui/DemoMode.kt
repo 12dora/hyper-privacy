@@ -89,8 +89,6 @@ internal class DemoModel(paused: Boolean) :
         override fun dismiss() = update { conflictDismissed = true }
 
         override fun restoreHint() = update { conflictDismissed = false }
-
-        override fun loadScopes() = Unit
     }
 
     override val trackers: AppsModel = object : AppsModel {
@@ -117,6 +115,8 @@ internal class DemoModel(paused: Boolean) :
     }
 
     override val rootless: RootlessModel = StaticRootless(sampleRootless())
+
+    override val counts: CountsModel = CountsModel { update { hitsClearedAt = System.currentTimeMillis() } }
 
     override val config: BackupModel = object : BackupModel {
         override val pendingImport: StateFlow<ConfigBackup?> = MutableStateFlow(null)

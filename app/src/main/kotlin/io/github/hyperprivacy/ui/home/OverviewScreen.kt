@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.HyperPrivacyTheme
+import io.github.hyperprivacy.ui.ModuleState
 import io.github.hyperprivacy.ui.UiState
 import io.github.hyperprivacy.ui.components.AppIcons
 import io.github.hyperprivacy.ui.components.IconBadge
@@ -47,15 +48,17 @@ internal class OverviewActions(
     val onOpenSettings: () -> Unit,
     val onOpenSystem: () -> Unit,
     val onOpenApps: () -> Unit,
+    val onOpenBlocked: () -> Unit = {},
 )
 
 private enum class CoverageRow { SYSTEM, APPS, BLOCKED }
 
 /**
  * The Overview tab: the status card (state, pause, and the hints that need a tap), then what is
- * covered: rules on for system apps, protected installed apps, and the blocked total once there is
- * one. The first two rows open their tab; the total spans both, so it has no single destination.
- * [blockedTotal] is what both system rules and protected apps have blocked.
+ * covered: rules on for system apps, protected installed apps, and the blocked total. The first two
+ * rows open their tab; the total opens the blocked-count page. It shows while the module is active
+ * (zero included, so the page stays reachable after clearing) or once there is a count.
+ * [blockedTotal] is what both system rules and protected apps have blocked since the last clear.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,8 +73,9 @@ internal fun OverviewScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState)
-    val rows = remember(blockedTotal > 0) {
-        CoverageRow.entries.filter { it != CoverageRow.BLOCKED || blockedTotal > 0 }
+    val showBlocked = blockedTotal > 0 || state.module == ModuleState.ACTIVE
+    val rows = remember(showBlocked) {
+        CoverageRow.entries.filter { it != CoverageRow.BLOCKED || showBlocked }
     }
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -119,7 +123,7 @@ private fun CoverageItem(row: CoverageRow, state: UiState, blockedTotal: Long, a
             icon = AppIcons.Block,
             title = stringResource(R.string.overview_blocked),
             summary = countString(R.plurals.summary_blocked, blockedTotal),
-            onClick = null,
+            onClick = actions.onOpenBlocked,
         )
     }
 }
