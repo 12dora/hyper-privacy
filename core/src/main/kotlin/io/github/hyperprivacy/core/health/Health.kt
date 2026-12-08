@@ -14,7 +14,12 @@ public enum class Health {
      */
     BROKEN,
 
-    /** Hooked and running, but nothing blocked for [RuleHealth.IDLE_DAYS] days: the channel may have moved. */
+    /**
+     * The rule blocked something in this package up to an app update, and the new build has run
+     * with the rule hooked for [RuleHealth.IDLE_DAYS] days without a block here or in any other
+     * package of the rule, and the silence is unusual for the channel's past rate: the vendor may
+     * have moved the reporting channel.
+     */
     IDLE,
 
     /**

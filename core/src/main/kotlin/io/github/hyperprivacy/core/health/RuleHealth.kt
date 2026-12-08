@@ -15,8 +15,16 @@ import java.util.concurrent.TimeUnit
  * @property lastProcessSeenAt latest evidence that a process of this package was alive (process
  *   start or a report from it).
  * @property activeSince when the rule was first reported ACTIVE in this package (reset after a
- *   MISSED report); the start of the idle clock when nothing was ever blocked.
+ *   MISSED report); the idle clock never starts before it.
  * @property lastHitAt when the rule last blocked something in this package.
+ * @property lastHitVersion app versionCode the package ran when the rule last blocked something
+ *   here; `null` if never or unknown (rows stored before it was tracked). [Health.IDLE] needs it
+ *   known and different from [currentVersionCode].
+ * @property totalHits everything the rule blocked in this package on this device; with
+ *   [ActivationHistory.firstActiveAt] and [lastHitAt] it gives the channel's usual rate, so a
+ *   rarely used channel (crash reports, find-device) is not [Health.IDLE] after a quiet week.
+ * @property ruleLastHitAt when the rule last blocked something in any of its packages; while it
+ *   still blocks somewhere, the channel is alive and no package of the rule is [Health.IDLE].
  * @property enabled whether the user has the rule switched on; a disabled rule cannot be idle.
  * @property onSurveyedDevice whether this device and ROM build are the ones [baselineVersionCode]
  *   was surveyed on (see `Baseline.isSurveyed`); elsewhere the baseline says nothing and
@@ -42,6 +50,9 @@ public data class HealthSignals(
     val lastProcessSeenAt: Long? = null,
     val activeSince: Long? = null,
     val lastHitAt: Long? = null,
+    val lastHitVersion: Long? = null,
+    val totalHits: Long = 0,
+    val ruleLastHitAt: Long? = null,
     val enabled: Boolean = true,
     val targetRemoved: Boolean = false,
 )
@@ -56,11 +67,26 @@ public data class HealthClock(val now: Long, val bootAt: Long)
  * sinks.
  */
 public object RuleHealth {
-    /** Days without a block, while the app keeps running, after which a rule counts as [Health.IDLE]. */
+    /**
+     * Days an updated app must run with the rule hooked, while nothing blocks anywhere, before a rule
+     * that blocked in the previous build counts as [Health.IDLE].
+     */
     public const val IDLE_DAYS: Long = 7
 
     /** [IDLE_DAYS] in millis. */
     public val IDLE_WINDOW_MS: Long = TimeUnit.DAYS.toMillis(IDLE_DAYS)
+
+    /**
+     * Blocks the channel's usual rate must have predicted for the quiet time before silence counts
+     * as [Health.IDLE]; below it, silence is ordinary for the channel.
+     */
+    public const val IDLE_EXPECTED_HITS: Long = 5
+
+    /**
+     * Quiet time before an update that never counts against the channel: an app left unused
+     * overnight and then updated is not one that had already stopped reporting.
+     */
+    private val PRE_UPDATE_GRACE_MS: Long = TimeUnit.DAYS.toMillis(1)
 
     private const val SINK_DNS = "dns"
     private const val SINK_TLS = "tls"
@@ -85,7 +111,12 @@ public object RuleHealth {
      * 5. [Health.NEEDS_REVIEW]: the installed version and the [reviewReference] are known and differ,
      *    and the rule has not been ACTIVE with the installed version here (see [versionChanged]);
      * 6. [Health.NOT_RUN]: nothing from this package since boot;
-     * 7. [Health.IDLE]: see [isIdle]; never when [idleApplies] is false ([Rule.preventive] rules);
+     * 7. [Health.IDLE]: the rule is ACTIVE this boot, blocked here up to the app's update, has
+     *    blocked nothing anywhere since the new build has run for the window, and the silence is
+     *    unusual for the channel's past rate (see [isIdle]); never when [idleApplies] is false
+     *    ([Rule.preventive] rules). `Catalog.SYSTEM_SCOPE` holds no rule of an idle kind today
+     *    (`settings.identifiers` is IDENTIFIER); were one added, its version would be the `android`
+     *    package's versionCode, which changes only with a major Android upgrade;
      * 8. [Health.OK].
      */
     public fun evaluate(
@@ -112,16 +143,58 @@ public object RuleHealth {
         rule.packages.sorted().associateWith { evaluate(rule, signals(it), clock) }
 
     /**
-     * An enabled, ACTIVE rule of a kind in [IDLE_KINDS] whose package was seen within the idle
-     * window, and which has not blocked anything for at least the window since it last blocked
-     * (or, if it never did, since it became active). A clock that went backwards never yields idle.
+     * Evidence that an update moved the channel, for an enabled, ACTIVE rule of a kind in
+     * [IDLE_KINDS] whose package was seen within the idle window:
+     * - the rule blocked something here ([HealthSignals.lastHitAt]); silence of a rule that never
+     *   blocked here is just an app that does not use the channel;
+     * - it did so in another build ([HealthSignals.lastHitVersion] known and not the installed
+     *   version), and the installed build has reported the rule ACTIVE
+     *   ([ActivationHistory.lastActiveVersion]); unknown versions never yield idle;
+     * - the window has passed since the latest of: that block, the rule becoming active, the
+     *   installed build first reporting it active, and the rule's latest block in any package
+     *   ([HealthSignals.ruleLastHitAt]: a channel that still blocks elsewhere is alive);
+     * - the channel was still busy when the update arrived: at its usual rate, the gap between
+     *   the last block and [ActivationHistory.lastActiveVersionSince] (which must be known), less
+     *   [PRE_UPDATE_GRACE_MS], held fewer than [IDLE_EXPECTED_HITS] expected blocks; silence that
+     *   began on the old build (the app stopped being used, say) is not evidence about the update;
+     * - the silence is unusual for the channel here: at its usual rate ([HealthSignals.totalHits]
+     *   from [ActivationHistory.firstActiveAt] to the last block, over at least [IDLE_WINDOW_MS] so
+     *   an early burst does not read as a busy channel) it would have blocked at least
+     *   [IDLE_EXPECTED_HITS] times in the quiet time.
+     *
+     * [ActivationHistory.lastActiveVersionSince] restarts if a process of the old build reports
+     * after the new one; that only delays idle.
+     *
+     * A clock that went backwards never yields idle.
      */
     private fun isIdle(kind: RuleKind, signals: HealthSignals, clock: HealthClock): Boolean {
         if (kind !in IDLE_KINDS || !signals.enabled) return false
         val seenAt = signals.lastProcessSeenAt ?: signals.ruleReportedAt ?: return false
         if (clock.now - seenAt > IDLE_WINDOW_MS) return false
-        val quietSince = listOfNotNull(signals.lastHitAt, signals.activeSince).maxOrNull() ?: return false
-        return clock.now - quietSince >= IDLE_WINDOW_MS
+        val lastHitAt = signals.lastHitAt ?: return false
+        val updatedAt = updatedSinceLastHit(signals) ?: return false
+        val quietSince = listOfNotNull(lastHitAt, signals.activeSince, updatedAt, signals.ruleLastHitAt).max()
+        val quietFor = clock.now - quietSince
+        if (quietFor < IDLE_WINDOW_MS) return false
+        val firstActiveAt = signals.history.firstActiveAt ?: return false
+        val span = maxOf(lastHitAt - firstActiveAt, IDLE_WINDOW_MS)
+        // Whether the usual rate predicts IDLE_EXPECTED_HITS blocks in a duration; in doubles, as
+        // the product may overflow a Long.
+        val expectsHits = { duration: Long ->
+            signals.totalHits.toDouble() * duration >= IDLE_EXPECTED_HITS.toDouble() * span
+        }
+        return !expectsHits(updatedAt - lastHitAt - PRE_UPDATE_GRACE_MS) && expectsHits(quietFor)
+    }
+
+    /**
+     * When the installed build first reported the rule ACTIVE, if the rule last blocked here with
+     * another build and the installed one has been ACTIVE; `null` when any of that is unknown.
+     */
+    private fun updatedSinceLastHit(signals: HealthSignals): Long? {
+        val current = signals.currentVersionCode ?: return null
+        val hitVersion = signals.lastHitVersion ?: return null
+        if (hitVersion == current || signals.history.lastActiveVersion != current) return null
+        return signals.history.lastActiveVersionSince
     }
 
     private fun isThisBoot(at: Long?, clock: HealthClock): Boolean = at != null && at >= clock.bootAt
