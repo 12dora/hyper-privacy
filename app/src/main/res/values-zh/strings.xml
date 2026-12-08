@@ -51,7 +51,7 @@
         <item quantity="other">%1$d 项已失效</item>
     </plurals>
     <plurals name="attention_idle">
-        <item quantity="other">%1$d 项长期无拦截</item>
+        <item quantity="other">%1$d 项更新后无拦截</item>
     </plurals>
     <string name="attention_suspected_hint">可导出诊断报告反馈</string>
 
@@ -112,14 +112,14 @@
     <!-- 规则健康 -->
     <string name="health_broken">已失效</string>
     <string name="health_review">待验证</string>
-    <string name="health_idle">长期无拦截</string>
+    <string name="health_idle">更新后无拦截</string>
     <string name="health_ok">正常</string>
     <string name="health_not_run">未运行</string>
     <string name="health_not_applicable">不适用</string>
     <string name="health_not_installed">未安装</string>
     <string name="health_broken_desc">应用接口已变化，规则未能生效</string>
     <string name="health_review_desc">应用已更新，下次运行时自动验证</string>
-    <string name="health_idle_desc">长期没有拦截记录，上报方式可能已变化</string>
+    <string name="health_idle_desc">应用更新后未再拦截，上报方式可能已变化</string>
     <string name="health_title">规则健康</string>
     <string name="health_all_ok">未发现问题</string>
     <string name="list_separator">、</string>

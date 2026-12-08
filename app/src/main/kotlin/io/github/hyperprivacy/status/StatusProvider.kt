@@ -65,13 +65,13 @@ class StatusProvider : ContentProvider() {
     }
 
     /**
-     * The versionCode each package with an ACTIVE report runs as: the reporting process's own
+     * The versionCode each package with an ACTIVE report or hits runs as: the reporting process's own
      * [ProcessMeta] when the batch carries it, else the installed version (system_server reports
      * firewall rules on behalf of apps and sends no meta).
      */
     private fun versionsOf(reports: List<RuleReport>, meta: List<ProcessMeta>): Map<String, Long> {
         val reported = meta.associate { it.packageName to it.versionCode }
-        return reports.filter { it.state == HookState.ACTIVE }
+        return reports.filter { it.state == HookState.ACTIVE || it.hits > 0 }
             .map { it.packageName }
             .distinct()
             .mapNotNull { pkg -> (reported[pkg] ?: installedVersion(pkg))?.let { pkg to it } }
