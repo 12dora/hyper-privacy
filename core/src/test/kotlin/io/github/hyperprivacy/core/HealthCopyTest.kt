@@ -31,6 +31,20 @@ class HealthCopyTest {
     }
 
     @Test
+    fun `the idle state is named after the update it depends on`() {
+        assertEquals("更新后无拦截", zh["health_idle"])
+        assertEquals("%1\$d 项更新后无拦截", zh["attention_idle"])
+        assertEquals("应用更新后未再拦截，上报方式可能已变化", zh["health_idle_desc"])
+        assertEquals("Silent since update", en["health_idle"])
+        assertEquals("%1\$d silent since update", en["attention_idle"])
+        assertEquals("No blocks since the app update; reporting may have moved", en["health_idle_desc"])
+        assertTrue(CopyWidth.zh(zh.getValue("health_idle")) <= ZH_LABEL_MAX)
+        assertTrue(en.getValue("health_idle").length <= EN_LABEL_MAX)
+        assertTrue(CopyWidth.zh(zh.getValue("health_idle_desc")) <= ZH_LINE_MAX)
+        assertTrue(en.getValue("health_idle_desc").length <= EN_LINE_MAX)
+    }
+
+    @Test
     fun `no copy asks the user to review`() {
         val offenders = (zh + en.mapKeys { "en:${it.key}" }).filter { (_, text) ->
             text.contains("复核") || text.contains("to review", ignoreCase = true) ||

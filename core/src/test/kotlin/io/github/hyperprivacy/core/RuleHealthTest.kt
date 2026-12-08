@@ -16,6 +16,8 @@ import kotlin.test.assertEquals
 
 class RuleHealthTest {
     private val day = TimeUnit.DAYS.toMillis(1)
+    private val minute = TimeUnit.MINUTES.toMillis(1)
+    private val hour = TimeUnit.HOURS.toMillis(1)
     private val window = RuleHealth.IDLE_WINDOW_MS
     private val boot = 1_000 * day
     private val now = boot + 20 * day
@@ -56,8 +58,27 @@ class RuleHealthTest {
         val clock: HealthClock? = null,
     )
 
-    /** Healthy, but nothing blocked for [quietFor]. */
-    private fun quiet(quietFor: Long) = h.copy(lastHitAt = now - quietFor, activeSince = now - quietFor - day)
+    /** A busy channel: blocked [BUSY_HITS] times over the 30 days before its last block. */
+    private fun busyHistory(lastHitAt: Long, version: Long, since: Long?) = ActivationHistory(
+        firstActiveAt = lastHitAt - 30 * day,
+        lastActiveVersion = version,
+        lastActiveVersionSince = since,
+    )
+
+    /**
+     * A busy channel blocked here while build 100 ran until a minute before the app updated to 200,
+     * which has run with the rule ACTIVE for [quietFor] without a block here or in any other
+     * package of the rule.
+     */
+    private fun quiet(quietFor: Long) = h.copy(
+        currentVersionCode = 200,
+        history = busyHistory(now - quietFor - minute, version = 200, since = now - quietFor),
+        totalHits = BUSY_HITS,
+        lastHitAt = now - quietFor - minute,
+        lastHitVersion = 100,
+        ruleLastHitAt = now - quietFor - minute,
+        activeSince = now - quietFor - 2 * day,
+    )
 
     private fun sinks(vararg pairs: Pair<String, HookState>) = h.copy(sinkStates = mapOf(*pairs))
 
@@ -301,17 +322,145 @@ class RuleHealthTest {
     )
 
     private val idleCases = listOf(
-        Case("domain quiet exactly the window", d, quiet(window), Health.IDLE),
-        Case("domain quiet 1 ms short", d, quiet(window - 1), Health.OK),
+        Case("domain: updated build quiet exactly the window", d, quiet(window), Health.IDLE),
+        Case("updated build quiet 1 ms short", d, quiet(window - 1), Health.OK),
         Case("url quiet", u, quiet(window + day), Health.IDLE),
         Case("method quiet", m, quiet(window + day), Health.IDLE),
         Case("firewall exempt", RuleKind.FIREWALL, quiet(window + day), Health.OK),
         Case("identifier exempt", RuleKind.IDENTIFIER, quiet(window + day), Health.OK),
         Case("disabled never idle", d, quiet(window + day).copy(enabled = false), Health.OK),
-        Case("never hit, active the window", d, h.copy(lastHitAt = null, activeSince = now - window), Health.IDLE),
-        Case("never hit, just activated", d, h.copy(lastHitAt = null, activeSince = now - window + 1), Health.OK),
-        Case("old hit, re-activated", d, h.copy(lastHitAt = now - 2 * window, activeSince = now - day), Health.OK),
-        Case("no activation or hit time", d, h.copy(lastHitAt = null, activeSince = null), Health.OK),
+        Case(
+            "never blocked here: the app does not use the channel",
+            d,
+            quiet(3 * window).copy(lastHitAt = null, lastHitVersion = null, ruleLastHitAt = null),
+            Health.OK,
+        ),
+        Case("blocked with the installed version", d, quiet(3 * window).copy(lastHitVersion = 200), Health.OK),
+        Case(
+            "never updated, quiet for long",
+            d,
+            h.copy(lastHitAt = now - 3 * window, lastHitVersion = 100, totalHits = BUSY_HITS),
+            Health.OK,
+        ),
+        Case("rare channel: hit once, then updated", d, quiet(3 * window).copy(totalHits = 1), Health.OK),
+        Case(
+            "rare channel: 5 hits over 12 days, then updated and quiet for 8 days",
+            d,
+            quiet(window + day).copy(
+                history = ActivationHistory(now - window - 2 * day - 12 * day, 200, now - window - day),
+                totalHits = 5,
+            ),
+            Health.OK,
+        ),
+        Case(
+            "rare channel quiet long enough to be unusual",
+            d,
+            quiet(3 * window).copy(
+                history = ActivationHistory(now - 3 * window - day - 12 * day, 200, now - 3 * window),
+                totalHits = 5,
+            ),
+            Health.IDLE,
+        ),
+        Case(
+            "one-shot channel: a single hit right after activation",
+            d,
+            quiet(window).copy(history = ActivationHistory(now - window - day, 200, now - window), totalHits = 1),
+            Health.OK,
+        ),
+        Case(
+            "a burst right after activation counts over at least the window",
+            d,
+            quiet(window).copy(history = ActivationHistory(now - window - day, 200, now - window), totalHits = 4),
+            Health.OK,
+        ),
+        Case(
+            "a burst of the expected hits right after activation",
+            d,
+            quiet(window).copy(
+                history = ActivationHistory(now - window - day, 200, now - window),
+                totalHits = RuleHealth.IDLE_EXPECTED_HITS,
+            ),
+            Health.IDLE,
+        ),
+        Case(
+            "first activation unknown: no usual rate",
+            d,
+            quiet(3 * window).let { it.copy(history = it.history.copy(firstActiveAt = null)) },
+            Health.OK,
+        ),
+        Case("hit version unknown (legacy row)", d, quiet(3 * window).copy(lastHitVersion = null), Health.OK),
+        Case("installed version unknown", d, quiet(3 * window).copy(currentVersionCode = null), Health.OK),
+        Case(
+            "installed build not yet active with the rule",
+            d,
+            quiet(3 * window).copy(
+                baselineVersionCode = 200,
+                history = busyHistory(now - 3 * window - day, version = 150, since = now - 3 * window),
+            ),
+            Health.OK,
+        ),
+        Case(
+            "new build active for less than the window",
+            d,
+            quiet(window - 1).copy(
+                history = busyHistory(now - window - minute, version = 200, since = now - window + 1),
+            ),
+            Health.OK,
+        ),
+        Case(
+            "since when the new build runs is unknown",
+            d,
+            quiet(window).copy(history = busyHistory(now - window - minute, version = 200, since = null)),
+            Health.OK,
+        ),
+        Case(
+            "busy channel went quiet on the old build before the update",
+            d,
+            quiet(window).copy(
+                history = ActivationHistory(now - 24 * day, 200, now - window),
+                totalHits = 200,
+                lastHitAt = now - 17 * day,
+                ruleLastHitAt = now - 17 * day,
+                activeSince = now - 24 * day,
+            ),
+            Health.OK,
+        ),
+        Case(
+            "busy channel left unused overnight before the update",
+            d,
+            quiet(window).copy(
+                history = busyHistory(now - window - 20 * hour, version = 200, since = now - window),
+                lastHitAt = now - window - 20 * hour,
+                ruleLastHitAt = now - window - 20 * hour,
+            ),
+            Health.IDLE,
+        ),
+        Case(
+            "busy channel updated right after its last block",
+            d,
+            quiet(window).copy(
+                history = ActivationHistory(now - window - minute - window, 200, now - window),
+                totalHits = 200,
+                activeSince = now - window - minute - window,
+            ),
+            Health.IDLE,
+        ),
+        Case("still blocks in another package", d, quiet(3 * window).copy(ruleLastHitAt = now - day), Health.OK),
+        Case("blocked elsewhere a window ago", d, quiet(3 * window).copy(ruleLastHitAt = now - window), Health.IDLE),
+        Case("re-activated recently", d, quiet(3 * window).copy(activeSince = now - day), Health.OK),
+        Case(
+            "other device: blocked in 299, quiet in 300",
+            d,
+            elsewhere.copy(
+                history = busyHistory(now - window - minute, version = 300, since = now - window),
+                totalHits = BUSY_HITS,
+                lastHitAt = now - window - minute,
+                lastHitVersion = 299,
+                ruleLastHitAt = now - window - minute,
+                activeSince = now - 2 * window,
+            ),
+            Health.IDLE,
+        ),
         Case(
             "process not seen within window",
             d,
@@ -326,7 +475,15 @@ class RuleHealthTest {
             Health.IDLE,
             longBoot,
         ),
-        Case("clock went backwards", d, h.copy(lastHitAt = now + window, activeSince = now + window), Health.OK),
+        Case(
+            "clock went backwards",
+            d,
+            quiet(3 * window).copy(
+                history = busyHistory(now - 3 * window - day, version = 200, since = now + window),
+            ),
+            Health.OK,
+        ),
+        Case("hit in the future", d, quiet(3 * window).copy(lastHitAt = now + window), Health.OK),
         Case("seen in the future", d, quiet(window).copy(lastProcessSeenAt = now + day), Health.IDLE),
     )
 
@@ -385,5 +542,10 @@ class RuleHealthTest {
         assertEquals(rule.packages, result.keys)
         assertEquals(Health.OK, result.getValue(first))
         assertEquals(Health.NOT_INSTALLED, result.filterKeys { it != first }.values.first())
+    }
+
+    private companion object {
+        /** Hundreds of blocks a day: silence for a week after an update is unusual. */
+        const val BUSY_HITS = 10_000L
     }
 }
