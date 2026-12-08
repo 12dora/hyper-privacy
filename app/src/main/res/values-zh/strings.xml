@@ -38,7 +38,7 @@
     <string name="blocked_empty">暂无拦截记录</string>
     <string name="blocked_clear">清空</string>
     <string name="blocked_clear_title">清空拦截计数？</string>
-    <string name="blocked_clear_body">计数将从零开始，规则与健康检测不受影响。</string>
+    <string name="blocked_clear_body">计数将清零，不影响规则与健康检测。</string>
 
     <!-- 模块状态 -->
     <string name="module_checking">正在检查状态</string>

@@ -8,14 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialogDefaults
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,21 +28,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.config.ProtectionPause
 import io.github.hyperprivacy.ui.Dimens
 import io.github.hyperprivacy.ui.HyperPrivacyTheme
+import io.github.hyperprivacy.ui.components.AppDialog
 import io.github.hyperprivacy.ui.components.AppIcons
+import io.github.hyperprivacy.ui.components.DialogPadding
 import io.github.hyperprivacy.ui.components.GroupedSurface
 import io.github.hyperprivacy.ui.components.IconBadge
 import kotlinx.coroutines.delay
 
 private const val TICK_MS = 15_000L
 private const val PREVIEW_PAUSE_MS = 12 * 60_000L
-
-/** Material's dialog inset, so title and options line up with other dialogs. */
-private val DialogPadding = 24.dp
 
 /** The wall clock, refreshed while [active], so the remaining time of a pause counts down. */
 @Composable
@@ -113,53 +105,43 @@ internal fun PauseButton(onClick: () -> Unit) {
  * Asks how long to pause; each option applies at once. The options form one rounded group, like the
  * app's lists (each whole row is the target), with only "cancel" below them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PauseDialog(onChoose: (ProtectionPause.Option) -> Unit, onDismiss: () -> Unit) {
-    BasicAlertDialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
-        ) {
-            // Scrolls at large font scales or in landscape, so cancel and the last option stay reachable.
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(top = DialogPadding, bottom = Dimens.Tiny)) {
-                Text(
-                    text = stringResource(R.string.pause_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(horizontal = DialogPadding).semantics { heading() },
-                )
-                Text(
-                    text = stringResource(R.string.pause_dialog_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = DialogPadding, end = DialogPadding, top = Dimens.Small),
-                )
-                val options = ProtectionPause.Option.entries
-                // Inset so the option text lines up with the title.
-                Column(Modifier.padding(start = Dimens.Small, end = Dimens.Small, top = Dimens.Gutter)) {
-                    options.forEachIndexed { index, option ->
-                        GroupedSurface(index, options.size, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                            Text(
-                                text = stringResource(option.labelRes()),
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(role = Role.Button) { onChoose(option) }
-                                    .heightIn(min = Dimens.RowMinHeight)
-                                    .wrapContentHeight(Alignment.CenterVertically)
-                                    .padding(horizontal = Dimens.Gutter),
-                            )
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End).padding(end = Dimens.Small + Dimens.Tiny),
-                ) {
-                    Text(stringResource(R.string.action_cancel))
+    AppDialog(onDismissRequest = onDismiss) {
+        Text(
+            text = stringResource(R.string.pause_dialog_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = DialogPadding).semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.pause_dialog_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = DialogPadding, end = DialogPadding, top = Dimens.Small),
+        )
+        val options = ProtectionPause.Option.entries
+        // Inset so the option text lines up with the title.
+        Column(Modifier.padding(start = Dimens.Small, end = Dimens.Small, top = Dimens.Gutter)) {
+            options.forEachIndexed { index, option ->
+                GroupedSurface(index, options.size, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Text(
+                        text = stringResource(option.labelRes()),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { onChoose(option) }
+                            .heightIn(min = Dimens.RowMinHeight)
+                            .wrapContentHeight(Alignment.CenterVertically)
+                            .padding(horizontal = Dimens.Gutter),
+                    )
                 }
             }
+        }
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.align(Alignment.End).padding(end = Dimens.Small + Dimens.Tiny),
+        ) {
+            Text(stringResource(R.string.action_cancel))
         }
     }
 }
