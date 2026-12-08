@@ -58,8 +58,8 @@
         <item quantity="other">%1$d stopped working</item>
     </plurals>
     <plurals name="attention_idle">
-        <item quantity="one">%1$d idle</item>
-        <item quantity="other">%1$d idle</item>
+        <item quantity="one">%1$d silent since update</item>
+        <item quantity="other">%1$d silent since update</item>
     </plurals>
     <string name="attention_suspected_hint">Export a diagnostic report to share</string>
 
@@ -129,14 +129,14 @@
     <!-- Rule health -->
     <string name="health_broken">Stopped working</string>
     <string name="health_review">Pending check</string>
-    <string name="health_idle">Idle</string>
+    <string name="health_idle">Silent since update</string>
     <string name="health_ok">OK</string>
     <string name="health_not_run">Not running</string>
     <string name="health_not_applicable">Not applicable</string>
     <string name="health_not_installed">Not installed</string>
     <string name="health_broken_desc">The app changed internally; this rule no longer applies</string>
     <string name="health_review_desc">App updated; checked automatically on its next run</string>
-    <string name="health_idle_desc">Nothing blocked for a long time; reporting may have moved</string>
+    <string name="health_idle_desc">No blocks since the app update; reporting may have moved</string>
     <string name="health_title">Rule health</string>
     <string name="health_all_ok">No problems found</string>
     <string name="list_separator">", "</string>

@@ -20,7 +20,9 @@ import io.github.hyperprivacy.core.status.saturatingAdd
  * @property activeSince when the rule was first reported ACTIVE after being MISSED or unknown;
  *   `null` while MISSED.
  * @property history whether the rule was ever ACTIVE here on this device, and with which app
- *   version last; survives MISSED reports and reboots.
+ *   version last (since when); survives MISSED reports and reboots.
+ * @property lastHitVersion versionCode the package ran at the report that set [lastHitAt]; `null`
+ *   if never hit, unknown then, or the row predates it.
  */
 internal data class StoredStatus(
     val state: HookState,
@@ -29,6 +31,7 @@ internal data class StoredStatus(
     val lastHitAt: Long? = null,
     val activeSince: Long? = null,
     val history: ActivationHistory = ActivationHistory.NEVER,
+    val lastHitVersion: Long? = null,
 ) {
     /** Reports from before the current boot say nothing about whether hooks are live now. */
     val isFromCurrentBoot: Boolean get() = reportedAt >= bootTimeMillis()
@@ -42,8 +45,7 @@ internal fun bootTimeMillis(): Long = System.currentTimeMillis() - SystemClock.e
  * ([SinkTable]), process facts per package ([MetaTable]) and the diagnostics table of observed
  * endpoints ([ObservedTable]). Rule health queries live in `StatusHealth.kt`.
  *
- * Rule rows are `STATE,hits,reportedAt,lastHitAt,activeSince,firstActiveAt,lastActiveVersion`;
- * rows with 3 or 5 fields predate the later columns and are still read.
+ * Rule rows are keyed by `package|ruleId`; their format is [StatusRows].
  */
 internal class StatusStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
@@ -74,9 +76,8 @@ internal class StatusStore(context: Context) {
     private val allPrefs: List<SharedPreferences> get() = listOf(prefs, sinks.prefs, observed.prefs, meta.prefs)
 
     /**
-     * Merges [reports]: state is replaced, hits (deltas) are accumulated, hit and activation times
-     * tracked. [versionOf] gives the versionCode the reporting app ran as (`null` if unknown); it
-     * is recorded with every ACTIVE report as the rule's [ActivationHistory.lastActiveVersion].
+     * Merges [reports] into the stored rows (see [StatusRows.next]). [versionOf] gives the
+     * versionCode the reporting app ran as (`null` if unknown).
      */
     @Synchronized
     fun merge(reports: List<RuleReport>, versionOf: (String) -> Long? = { null }) {
@@ -85,27 +86,14 @@ internal class StatusStore(context: Context) {
         prefs.edit {
             reports.forEach { report ->
                 val key = key(report.packageName, report.ruleId)
-                val previous = decode(prefs.getString(key, null))
-                val activeSince = when {
-                    report.state != HookState.ACTIVE -> null
-                    previous?.state == HookState.ACTIVE -> previous.activeSince ?: now
-                    else -> now
-                }
-                val stored = StoredStatus(
-                    state = report.state,
-                    totalHits = saturatingAdd(previous?.totalHits ?: 0, report.hits),
-                    reportedAt = now,
-                    lastHitAt = if (report.hits > 0) now else previous?.lastHitAt,
-                    activeSince = activeSince,
-                    history = (previous?.history ?: ActivationHistory.NEVER)
-                        .record(report.state, now, versionOf(report.packageName)),
-                )
-                putString(key, encode(stored))
+                val previous = StatusRows.decode(prefs.getString(key, null))
+                val stored = StatusRows.next(previous, report, now, versionOf(report.packageName))
+                putString(key, StatusRows.encode(stored))
             }
         }
     }
 
-    fun get(packageName: String, ruleId: String): StoredStatus? = decode(
+    fun get(packageName: String, ruleId: String): StoredStatus? = StatusRows.decode(
         prefs.getString(key(packageName, ruleId), null),
     )
 
@@ -114,7 +102,7 @@ internal class StatusStore(context: Context) {
         if (packages.isEmpty()) return 0
         return prefs.all.entries.sumOf { (key, value) ->
             val pkg = key.substringBefore(KEY_SEPARATOR, missingDelimiterValue = "")
-            if (pkg in packages) decode(value as? String)?.totalHits ?: 0 else 0
+            if (pkg in packages) StatusRows.decode(value as? String)?.totalHits ?: 0 else 0
         }
     }
 
@@ -157,54 +145,112 @@ internal class StatusStore(context: Context) {
         const val PERF_FILE_NAME = "status_perf"
         const val TRUST_FILE_NAME = "status_trust"
         const val KEY_SEPARATOR = "|"
-        const val SEPARATOR = ","
-
-        /** Rows written before hit and activation times were tracked. */
-        const val LEGACY_FIELD_COUNT = 3
-
-        /** Rows written before activation history was tracked. */
-        const val PRE_HISTORY_FIELD_COUNT = 5
-        const val FIELD_COUNT = 7
-        const val LAST_HIT_INDEX = 3
-        const val ACTIVE_SINCE_INDEX = 4
-        const val FIRST_ACTIVE_INDEX = 5
-        const val LAST_ACTIVE_VERSION_INDEX = 6
-        val FIELD_COUNTS = setOf(LEGACY_FIELD_COUNT, PRE_HISTORY_FIELD_COUNT, FIELD_COUNT)
 
         fun key(packageName: String, ruleId: String) = "$packageName$KEY_SEPARATOR$ruleId"
+    }
+}
 
-        fun encode(status: StoredStatus) = listOf(
-            status.state.name,
-            status.totalHits,
-            status.reportedAt,
-            status.lastHitAt ?: "",
-            status.activeSince ?: "",
-            status.history.firstActiveAt ?: "",
-            status.history.lastActiveVersion ?: "",
-        ).joinToString(SEPARATOR)
+/**
+ * Rule rows of [StatusStore] and how one report updates them; pure, so it is unit-tested without a
+ * device.
+ *
+ * Rows are
+ * `STATE,hits,reportedAt,lastHitAt,activeSince,firstActiveAt,lastActiveVersion,lastActiveVersionSince,lastHitVersion`;
+ * rows with 3, 5 or 7 fields predate the later columns and are still read (missing ones are `null`),
+ * and rows with more than 9 fields (a later format) are read up to the 9th.
+ */
+internal object StatusRows {
+    private const val SEPARATOR = ","
 
-        fun decode(text: String?): StoredStatus? {
-            val fields = text?.split(SEPARATOR)?.takeIf { it.size in FIELD_COUNTS } ?: return null
-            val state = HookState.parse(fields[0]) ?: return null
-            val hits = fields[1].toLongOrNull() ?: return null
-            val at = fields[2].toLongOrNull() ?: return null
-            val activeSince = fields.getOrNull(ACTIVE_SINCE_INDEX)?.toLongOrNull()
-            val history = if (fields.size == FIELD_COUNT) {
-                ActivationHistory(
-                    firstActiveAt = fields[FIRST_ACTIVE_INDEX].toLongOrNull(),
-                    lastActiveVersion = fields[LAST_ACTIVE_VERSION_INDEX].toLongOrNull(),
-                )
-            } else {
-                ActivationHistory.fromLegacy(state, activeSince, at)
-            }
-            return StoredStatus(
-                state = state,
-                totalHits = hits,
-                reportedAt = at,
-                lastHitAt = fields.getOrNull(LAST_HIT_INDEX)?.toLongOrNull(),
-                activeSince = activeSince,
-                history = history,
-            )
+    /** Rows written before hit and activation times were tracked. */
+    private const val LEGACY_FIELD_COUNT = 3
+
+    /** Rows written before activation history was tracked. */
+    private const val PRE_HISTORY_FIELD_COUNT = 5
+
+    /** Rows written before the version-since and hit-version columns were tracked. */
+    private const val PRE_HIT_VERSION_FIELD_COUNT = 7
+    private const val FIELD_COUNT = 9
+    private const val STATE_INDEX = 0
+    private const val HITS_INDEX = 1
+    private const val REPORTED_AT_INDEX = 2
+    private const val LAST_HIT_INDEX = 3
+    private const val ACTIVE_SINCE_INDEX = 4
+    private const val FIRST_ACTIVE_INDEX = 5
+    private const val LAST_ACTIVE_VERSION_INDEX = 6
+    private const val LAST_ACTIVE_VERSION_SINCE_INDEX = 7
+    private const val LAST_HIT_VERSION_INDEX = 8
+    private val OLDER_FIELD_COUNTS = setOf(LEGACY_FIELD_COUNT, PRE_HISTORY_FIELD_COUNT, PRE_HIT_VERSION_FIELD_COUNT)
+
+    /**
+     * [previous] after [report], received at [now] from an app running [version] (`null` if
+     * unknown): state is replaced, hits (deltas) are accumulated, hit and activation times tracked.
+     * [version] is recorded with an ACTIVE report as [ActivationHistory.lastActiveVersion], and with
+     * a report that carries hits as [StoredStatus.lastHitVersion] (an unknown version clears it
+     * rather than leaving an older build pinned).
+     */
+    fun next(previous: StoredStatus?, report: RuleReport, now: Long, version: Long?): StoredStatus {
+        val activeSince = when {
+            report.state != HookState.ACTIVE -> null
+            previous?.state == HookState.ACTIVE -> previous.activeSince ?: now
+            else -> now
         }
+        val hit = report.hits > 0
+        return StoredStatus(
+            state = report.state,
+            totalHits = saturatingAdd(previous?.totalHits ?: 0, report.hits),
+            reportedAt = now,
+            lastHitAt = if (hit) now else previous?.lastHitAt,
+            activeSince = activeSince,
+            history = (previous?.history ?: ActivationHistory.NEVER).record(report.state, now, version),
+            lastHitVersion = if (hit) version else previous?.lastHitVersion,
+        )
+    }
+
+    /**
+     * The latest block among [statuses] (one rule's rows across its packages; `null` where a package
+     * has none): the rule's `HealthSignals.ruleLastHitAt`. `null` if it never blocked anywhere.
+     */
+    fun lastHitAcross(statuses: Collection<StoredStatus?>): Long? = statuses.mapNotNull { it?.lastHitAt }.maxOrNull()
+
+    fun encode(status: StoredStatus): String = listOf(
+        status.state.name,
+        status.totalHits,
+        status.reportedAt,
+        status.lastHitAt ?: "",
+        status.activeSince ?: "",
+        status.history.firstActiveAt ?: "",
+        status.history.lastActiveVersion ?: "",
+        status.history.lastActiveVersionSince ?: "",
+        status.lastHitVersion ?: "",
+    ).joinToString(SEPARATOR)
+
+    fun decode(text: String?): StoredStatus? {
+        val fields = text?.split(SEPARATOR) ?: return null
+        val size = fields.size
+        if (size !in OLDER_FIELD_COUNTS && size < FIELD_COUNT) return null
+        val state = HookState.parse(fields[STATE_INDEX]) ?: return null
+        val hits = fields[HITS_INDEX].toLongOrNull() ?: return null
+        val at = fields[REPORTED_AT_INDEX].toLongOrNull() ?: return null
+        val activeSince = fields.getOrNull(ACTIVE_SINCE_INDEX)?.toLongOrNull()
+        val current = size >= FIELD_COUNT
+        val history = if (size >= PRE_HIT_VERSION_FIELD_COUNT) {
+            ActivationHistory(
+                firstActiveAt = fields[FIRST_ACTIVE_INDEX].toLongOrNull(),
+                lastActiveVersion = fields[LAST_ACTIVE_VERSION_INDEX].toLongOrNull(),
+                lastActiveVersionSince = if (current) fields[LAST_ACTIVE_VERSION_SINCE_INDEX].toLongOrNull() else null,
+            )
+        } else {
+            ActivationHistory.fromLegacy(state, activeSince, at)
+        }
+        return StoredStatus(
+            state = state,
+            totalHits = hits,
+            reportedAt = at,
+            lastHitAt = fields.getOrNull(LAST_HIT_INDEX)?.toLongOrNull(),
+            activeSince = activeSince,
+            history = history,
+            lastHitVersion = if (current) fields[LAST_HIT_VERSION_INDEX].toLongOrNull() else null,
+        )
     }
 }
