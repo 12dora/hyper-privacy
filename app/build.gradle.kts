@@ -77,8 +77,8 @@ android {
         providers.gradleProperty("hp.testSuffix").orNull?.let { applicationIdSuffix = it }
         minSdk = 34
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.6.3"
+        versionCode = 12
+        versionName = "0.6.4"
 
         // Native resolver hooks (rule native.dns): arm64-v8a only; other ABIs simply lack the
         // library and the rule reports itself as not active there.

@@ -2,6 +2,12 @@
 
 版本号遵循语义化版本。每个版本的安装包见 [Releases](https://github.com/12dora/hyper-privacy/releases)。
 
+## 0.6.4（2026-12-10）
+
+### 修复
+
+- 系统界面等常驻应用的规则运行一段时间后被误报为「已失效」（[#14](https://github.com/12dora/hyper-privacy/issues/14)）。现在每个进程只安装一次规则，不再重复挂钩。
+
 ## 0.6.3（2026-12-09）
 
 ### 改进
