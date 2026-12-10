@@ -14,6 +14,6 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 gen=()
 command -v ninja >/dev/null 2>&1 && gen=(-G Ninja)
-cmake -S "$root/app/src/test/cpp" -B "$build" "${gen[@]}" -DCMAKE_BUILD_TYPE=Debug >/dev/null
+cmake -S "$root/app/src/test/cpp" -B "$build" ${gen[@]+"${gen[@]}"} -DCMAKE_BUILD_TYPE=Debug >/dev/null
 cmake --build "$build" >/dev/null
 ctest --test-dir "$build" --output-on-failure

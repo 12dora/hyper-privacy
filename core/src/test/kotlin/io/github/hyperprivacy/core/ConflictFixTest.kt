@@ -100,6 +100,37 @@ class ConflictFixTest {
     }
 
     @Test
+    fun `an area is resolved once what its fix offered is off`() {
+        val scope = DeclaredScope.Apps(setOf(adApp, protectedApp))
+        val areas = listOf(OverlapArea.ADS, OverlapArea.APP_LIST, OverlapArea.DEVICE_ID)
+        // DEVICE_ID: idRule does not act on the declared apps, so nothing of ours conflicts there.
+        assertEquals(listOf(OverlapArea.ADS, OverlapArea.APP_LIST), ConflictFix.unresolved(scope, areas, ours))
+        val off = ConflictFix.of(scope, listOf(OverlapArea.ADS), ours).toSet()
+        val after = OurSide(
+            enabledRules = ours.enabledRules.filter { SwitchOff.BuiltInRule(it.id) !in off },
+            appOptions = mapOf(protectedApp to mapOf(OverlapArea.APP_LIST to listOf(OverlapTarget.HIDE_APPS))),
+            systemOptions = ours.systemOptions,
+        )
+        assertEquals(listOf(OverlapArea.APP_LIST), ConflictFix.unresolved(scope, areas, after))
+        // Turned back on (or undone): unresolved again.
+        assertEquals(listOf(OverlapArea.ADS, OverlapArea.APP_LIST), ConflictFix.unresolved(scope, areas, ours))
+    }
+
+    @Test
+    fun `an unknown scope stays unresolved while anything of the area is on anywhere`() {
+        val elsewhere = OurSide(
+            enabledRules = emptyList(),
+            appOptions = mapOf("com.example.other" to mapOf(OverlapArea.ADS to listOf("sdk.other"))),
+        )
+        val unknown = ConflictFix.unresolved(DeclaredScope.Unknown, OverlapArea.entries, elsewhere)
+        assertEquals(listOf(OverlapArea.ADS), unknown)
+        val declared = ConflictFix.unresolved(DeclaredScope.Apps(setOf(adApp)), OverlapArea.entries, elsewhere)
+        assertEquals(emptyList(), declared)
+        val none = OurSide(emptyList(), emptyMap())
+        assertEquals(emptyList(), ConflictFix.unresolved(DeclaredScope.Unknown, OverlapArea.entries, none))
+    }
+
+    @Test
     fun `the page's list is unchanged for an all-apps scope`() {
         val listed = OverlapTargets.of(DeclaredScope.AllApps, OverlapArea.ADS, ours)!!
         assertTrue(listed.all { it.rules.isEmpty() })

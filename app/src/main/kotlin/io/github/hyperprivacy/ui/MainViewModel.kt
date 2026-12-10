@@ -11,15 +11,21 @@ import io.github.hyperprivacy.ModuleConnection
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.core.config.ConfigBackup
 import io.github.hyperprivacy.core.config.ConfigCodec
+import io.github.hyperprivacy.core.conflict.OurSide
+import io.github.hyperprivacy.core.conflict.StoredSide
 import io.github.hyperprivacy.core.health.RebootAdvice
 import io.github.hyperprivacy.core.health.RebootReason
 import io.github.hyperprivacy.core.health.SystemHalf
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.system.AppListConfig
 import io.github.hyperprivacy.core.tracker.TrackerProtection
+import io.github.hyperprivacy.rootless.RootlessController
 import io.github.hyperprivacy.status.StatusStore
 import io.github.hyperprivacy.status.systemReport
 import io.github.hyperprivacy.ui.apps.TrackerController
+import io.github.hyperprivacy.ui.blocked.BlockedStats
+import io.github.hyperprivacy.ui.blocked.blockedStats
+import io.github.hyperprivacy.ui.rootless.RootlessModel
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -130,6 +136,17 @@ internal class MainViewModel(application: Application) :
         moduleVersion = { backend?.versionName.orEmpty() },
         onChange = { rebuildRequests.trySend(Unit) },
     )
+
+    /** Rootless mode: the firewall rules applied through Shizuku while the module is inactive. */
+    override val rootless: RootlessModel = RootlessController(context = application, scope = viewModelScope)
+
+    /** Clearing the blocked counts; the rebuild after it reads them back. */
+    override val counts = CountsModel {
+        viewModelScope.launch(worker) {
+            backend?.let { runCatching { it.store.hits.clear() } }
+            rebuildRequests.trySend(Unit)
+        }
+    }
 
     init {
         viewModelScope.launch(worker) {
@@ -276,6 +293,7 @@ internal class MainViewModel(application: Application) :
         val suspected = runCatching { backend.health.suspected() }.getOrDefault(emptyList())
             .sortedByDescending { it.lastSeen }
             .map { it.toUi(backend.view.apps) }
+        val blocked = backend.blocked(snapshot.rules, TrackerProtection.protectedPackages(stored))
         mutableState.value = UiState(
             loaded = true,
             module = resolveModuleState(
@@ -292,9 +310,8 @@ internal class MainViewModel(application: Application) :
             rules = snapshot.rules,
             enabledCount = snapshot.enabledCount,
             totalHits = snapshot.totalHits,
-            protectedHits = runCatching {
-                backend.store.totalHitsOf(TrackerProtection.protectedPackages(stored))
-            }.getOrDefault(0),
+            protectedHits = blocked.thirdPartyTotal,
+            blocked = blocked,
             attention = attentionOf(snapshot.rules, suspected.size),
             suspected = suspected,
             diagnosticMode = pendingWrites.resolve(stored, ConfigCodec.OBSERVE_KEY, ConfigCodec.OBSERVE_DEFAULT),
@@ -305,7 +322,7 @@ internal class MainViewModel(application: Application) :
             pausedUntil = until,
             otherProtectionOn = hidingApps || protectedApps > 0,
             protectedApps = protectedApps,
-            conflict = conflicts.ui(),
+            conflict = conflicts.ui(storedSide(stored, snapshot.rules, selfHidden, pendingWrites, trackers.pending)),
             overlaps = conflicts.all(),
             overlapsDismissed = conflicts.anyDismissed,
         )
@@ -315,6 +332,22 @@ internal class MainViewModel(application: Application) :
         const val THROTTLE_MS = 200L
         const val SETTLE_MS = 1_000L
     }
+}
+
+/**
+ * What is on, for the overlap hint, from the preferences only ([StoredSide]: never a scan, so it
+ * costs no app listing), with [pending] writes applied; `null` (the hint kept whole) when the
+ * preferences are unreachable or read empty ([stored] empty).
+ */
+private fun storedSide(
+    stored: Map<String, *>,
+    rules: List<RuleItem>,
+    selfHidden: Boolean,
+    vararg pending: PendingWrites,
+): OurSide? {
+    if (stored.isEmpty()) return null
+    val raw = pending.fold<PendingWrites, Map<String, *>>(stored) { map, writes -> writes.overlay(map) }
+    return StoredSide.of(raw, rules.filter { it.enabled }.map { it.rule }, selfHidden)
 }
 
 /** What [MainViewModel.diagnosticReport] produced. */
@@ -351,6 +384,14 @@ private class Backend(
         private set
 
     val endpoints: ObservedEndpointsSource get() = StatusStoreEndpoints(store, view.apps)
+
+    /** The blocked counts of the catalog [rules] and of the [protectedApps], off the main thread. */
+    fun blocked(rules: List<RuleItem>, protectedApps: Set<String>): BlockedStats = blockedStats(
+        rules = rules,
+        protectedRows = runCatching { store.hits.of(protectedApps) }.getOrDefault(emptyList()),
+        appLabel = view.apps::labelOf,
+        clearedAt = runCatching { store.hits.clearedAt() }.getOrNull(),
+    )
 
     /** Reloads the installed target apps; cheap (one package manager call) when nothing changed. */
     fun refreshApps() {

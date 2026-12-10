@@ -80,6 +80,18 @@ class NavigationCopyTest {
     }
 
     @Test
+    fun `clearing the counts says what restarts and what is kept`() {
+        assertEquals("拦截统计", zh["blocked_title"])
+        assertEquals("清空拦截计数？", zh["blocked_clear_title"])
+        assertEquals("Clear block counts?", en["blocked_clear_title"])
+        assertEquals("计数将清零，不影响规则与健康检测。", zh["blocked_clear_body"])
+        assertEquals("Counts restart from zero. Rules and health checks are unaffected.", en["blocked_clear_body"])
+        assertEquals("清空", zh["blocked_clear"])
+        assertEquals("暂无拦截记录", zh["blocked_empty"])
+        assertEquals("自 0 起", zh["blocked_since"])
+    }
+
+    @Test
     fun `self-hide summary names the audience, not a procedure`() {
         assertEquals("对第三方应用隐藏本模块", zh["settings_self_hide_summary"])
         assertEquals("Hidden from third-party apps", en["settings_self_hide_summary"])
@@ -123,7 +135,7 @@ class NavigationCopyTest {
     }
 
     private companion object {
-        val PREFIXES = listOf("tab_", "system_", "overview_", "settings_", "search_", "app_section_")
+        val PREFIXES = listOf("tab_", "system_", "overview_", "settings_", "search_", "app_section_", "blocked_")
 
         /** Row summaries and one-line notes; everything else under [PREFIXES] is a title or label. */
         val LINE_SUFFIXES = listOf("_summary", "_off", "_empty", "_locked", "_none", "_count", "_hint")
@@ -133,7 +145,7 @@ class NavigationCopyTest {
         val TITLED = listOf(
             "system_title", "apps_title", "overview_coverage", "settings_title", "settings_appearance",
             "settings_privacy", "settings_backup", "settings_diagnostics", "settings_about",
-            "app_section_sdk", "app_section_hardening", "app_section_privacy",
+            "app_section_sdk", "app_section_hardening", "app_section_privacy", "blocked_title",
         )
         val PLACEHOLDER = Regex("%[0-9]+\\$[sd]")
         const val ZH_TAB_MAX = 4.0

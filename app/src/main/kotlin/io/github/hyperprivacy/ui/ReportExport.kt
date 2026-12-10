@@ -3,9 +3,6 @@ package io.github.hyperprivacy.ui
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.hyperprivacy.R
+import io.github.hyperprivacy.ui.components.ConfirmDialog
 import kotlinx.coroutines.launch
 
 /**
@@ -55,16 +53,14 @@ internal fun rememberReportExport(model: UiModel): () -> Unit {
 /** Asks whether this export may list user-installed apps; leaving them out is the default action. */
 @Composable
 private fun ExportUserAppsDialog(onLeaveOut: () -> Unit, onInclude: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.health_export_apps_title)) },
-        text = { Text(stringResource(R.string.health_export_apps_body)) },
-        confirmButton = {
-            TextButton(onClick = onLeaveOut) { Text(stringResource(R.string.health_export_apps_omit)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onInclude) { Text(stringResource(R.string.health_export_apps_include)) }
-        },
+    ConfirmDialog(
+        title = stringResource(R.string.health_export_apps_title),
+        body = stringResource(R.string.health_export_apps_body),
+        confirmLabel = stringResource(R.string.health_export_apps_omit),
+        onConfirm = onLeaveOut,
+        onDismiss = onDismiss,
+        dismissLabel = stringResource(R.string.health_export_apps_include),
+        onDismissClick = onInclude,
     )
 }
 

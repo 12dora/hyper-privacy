@@ -128,16 +128,19 @@ internal fun ConflictScreen(
                 return@LazyColumn
             }
             item(key = "intro") { Note(R.string.conflict_detail_intro_body) }
-            modules.forEach { module -> moduleSection(module, details, fixes[module.packageName].orEmpty(), actions) }
+            modules.forEach { module -> moduleSection(module, details, fixes[module.packageName], actions) }
         }
     }
 }
 
-/** One module: its header, a row per area, then turning off everything of ours it conflicts with ([fix]). */
+/**
+ * One module: its header, a row per area, then turning off everything of ours it conflicts with
+ * ([fix]; `null` while not known), or, when nothing of ours conflicts any more, a line saying so.
+ */
 private fun LazyListScope.moduleSection(
     module: ConflictModule,
     details: ConflictDetails,
-    fix: List<SwitchOff>,
+    fix: List<SwitchOff>?,
     actions: ConflictActions,
 ) {
     item(key = "module/${module.packageName}") { ModuleHeader(module) }
@@ -160,7 +163,18 @@ private fun LazyListScope.moduleSection(
             }
         }
     }
-    if (fix.isEmpty()) return
+    if (fix == null) return
+    if (fix.isEmpty()) {
+        item(key = "module/${module.packageName}/resolved") {
+            Text(
+                text = stringResource(R.string.conflict_resolved),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.Gutter, vertical = Dimens.Small),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
     item(key = "module/${module.packageName}/off") {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = Dimens.Small),

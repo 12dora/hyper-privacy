@@ -18,6 +18,8 @@ import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam
 class ModuleMain : XposedModule() {
     private val log by lazy { HookLog(this) }
 
+    private val gate = OwnPackageGate()
+
     /** Set only in system_server, by [onSystemServerStarting]. */
     @Volatile
     private var systemGuards: SystemServerGuards? = null
@@ -41,14 +43,15 @@ class ModuleMain : XposedModule() {
 
     override fun onPackageReady(param: PackageReadyParam) {
         // In system_server, packages loaded into it (SettingsProvider) arrive as secondary packages.
+        // Keep this above the gate, which rejects every secondary package.
         systemGuards?.let { guards ->
             log.guard("system package ${param.packageName}") {
                 guards.onPackageReady(param.packageName, param.classLoader)
             }
         }
-        // Only the process's own package: secondary packages (shared uid, createPackageContext)
-        // share the process and would otherwise install duplicate hooks.
-        if (!param.isFirstPackage) return
+        // Only the process's own package, once, from a load with app code: secondary packages (shared
+        // uid, createPackageContext) and resource-only reloads (boot loader) would install duplicate hooks.
+        if (!gate.admit(param.isFirstPackage, param.classLoader)) return
         val pkg = param.packageName
         // Indexed lookup; catalog targets never read the tracker config.
         val rules = log.guard("rules for $pkg") { PackageRules.catalog.inProcess(pkg) } ?: return

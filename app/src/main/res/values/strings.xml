@@ -25,6 +25,25 @@
     <string name="overview_apps_none">No apps protected yet</string>
     <string name="overview_blocked">Blocked</string>
 
+    <!-- Blocked counts -->
+    <string name="blocked_title">Blocked</string>
+    <string name="blocked_since">Since %1$s</string>
+    <string name="blocked_by_rule">By rule</string>
+    <string name="blocked_third_party">Third-party apps</string>
+    <plurals name="blocked_show_all_rules">
+        <item quantity="one">Show all %1$d</item>
+        <item quantity="other">Show all %1$d</item>
+    </plurals>
+    <plurals name="blocked_show_all_apps">
+        <item quantity="one">Show all %1$d</item>
+        <item quantity="other">Show all %1$d</item>
+    </plurals>
+    <string name="blocked_show_less">Show less</string>
+    <string name="blocked_empty">Nothing blocked yet</string>
+    <string name="blocked_clear">Clear</string>
+    <string name="blocked_clear_title">Clear block counts?</string>
+    <string name="blocked_clear_body">Counts restart from zero. Rules and health checks are unaffected.</string>
+
     <!-- Module state -->
     <string name="module_checking">Checking status</string>
     <string name="module_active">Protection is on</string>
@@ -58,8 +77,8 @@
         <item quantity="other">%1$d stopped working</item>
     </plurals>
     <plurals name="attention_idle">
-        <item quantity="one">%1$d idle</item>
-        <item quantity="other">%1$d idle</item>
+        <item quantity="one">%1$d silent since update</item>
+        <item quantity="other">%1$d silent since update</item>
     </plurals>
     <string name="attention_suspected_hint">Export a diagnostic report to share</string>
 
@@ -129,14 +148,14 @@
     <!-- Rule health -->
     <string name="health_broken">Stopped working</string>
     <string name="health_review">Pending check</string>
-    <string name="health_idle">Idle</string>
+    <string name="health_idle">Silent since update</string>
     <string name="health_ok">OK</string>
     <string name="health_not_run">Not running</string>
     <string name="health_not_applicable">Not applicable</string>
     <string name="health_not_installed">Not installed</string>
     <string name="health_broken_desc">The app changed internally; this rule no longer applies</string>
     <string name="health_review_desc">App updated; checked automatically on its next run</string>
-    <string name="health_idle_desc">Nothing blocked for a long time; reporting may have moved</string>
+    <string name="health_idle_desc">No blocks since the app update; reporting may have moved</string>
     <string name="health_title">Rule health</string>
     <string name="health_all_ok">No problems found</string>
     <string name="list_separator">", "</string>
@@ -361,6 +380,7 @@
     <string name="conflict_detail_title">Overlapping modules</string>
     <string name="conflict_detail_intro_body">These modules overlap with this one. With both active, the problems below can occur; keep only one active.</string>
     <string name="conflict_detail_empty">No overlapping modules found</string>
+    <string name="conflict_resolved">No conflicts now</string>
     <string name="conflict_applist_body">Both hide the app list: more apps may be hidden, and they can stay hidden after this module stops hiding them.</string>
     <string name="conflict_ads_body">Both block ads: when an app misbehaves, it is hard to tell which side blocked it.</string>
     <string name="conflict_privacy_body">Both block privacy reporting: one request may be handled twice, which makes problems harder to trace.</string>
@@ -429,4 +449,28 @@
     <string name="backup_invalid">Not a HyperPrivacy configuration file</string>
     <string name="backup_newer">File is from a newer version; update the app</string>
     <string name="backup_unreadable">Couldn\'t read the file</string>
+
+    <!-- Rootless mode -->
+    <string name="rootless_title">Rootless mode</string>
+    <string name="rootless_entry_off">Block vendor reporting apps via Shizuku</string>
+    <plurals name="rootless_entry_active">
+        <item quantity="one">%1$d app blocked</item>
+        <item quantity="other">%1$d apps blocked</item>
+    </plurals>
+    <string name="rootless_entry_warning">Not active. Check Shizuku</string>
+    <string name="rootless_shizuku" translatable="false">Shizuku</string>
+    <string name="rootless_shizuku_missing">Not installed</string>
+    <string name="rootless_shizuku_stopped">Not running</string>
+    <string name="rootless_shizuku_denied">Permission required</string>
+    <string name="rootless_shizuku_ready">Connected</string>
+    <string name="rootless_action_install">Install</string>
+    <string name="rootless_action_start">Start</string>
+    <string name="rootless_action_grant">Grant</string>
+    <string name="rootless_enable">Rootless protection</string>
+    <string name="rootless_failed">Couldn\'t apply. Check Shizuku and try again</string>
+    <string name="rootless_retry">Retry</string>
+    <string name="rootless_cleanup">Some apps stay offline until Shizuku runs</string>
+    <string name="rootless_rules">Rules</string>
+    <string name="rootless_rule_unsupported">Not supported</string>
+    <string name="rootless_note">Cuts network access of vendor reporting apps only; start Shizuku again after a reboot. Other features require root and LSPosed.</string>
 </resources>

@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
 class ActivationHistoryTest {
     private val never = ActivationHistory.NEVER
     private val seen = ActivationHistory(firstActiveAt = 10, lastActiveVersion = 100)
+    private val running = ActivationHistory(firstActiveAt = 10, lastActiveVersion = 100, lastActiveVersionSince = 20)
 
     private data class Step(
         val name: String,
@@ -26,13 +27,24 @@ class ActivationHistoryTest {
     @Test
     fun `record table`() {
         val steps = listOf(
-            Step("first activation stamps time and version", never, ACTIVE, 100, ActivationHistory(50, 100)),
-            Step("first activation, version unknown", never, ACTIVE, null, ActivationHistory(50, null)),
+            Step("first activation stamps time and version", never, ACTIVE, 100, ActivationHistory(50, 100, 50)),
+            Step("first activation, version unknown", never, ACTIVE, null, ActivationHistory(50, null, null)),
             Step("missed while never active stays never", never, MISSED, 100, never),
             Step("missed after activation keeps history", seen, MISSED, 200, seen),
-            Step("active after update moves the version", seen, ACTIVE, 200, ActivationHistory(10, 200)),
+            Step("active after update moves version and time", seen, ACTIVE, 200, ActivationHistory(10, 200, 50)),
             Step("active again keeps the first time", seen, ACTIVE, 100, seen),
             Step("unknown version keeps the last known", seen, ACTIVE, null, seen),
+            Step("same version keeps since when it runs", running, ACTIVE, 100, running),
+            Step("unknown version keeps since when the last known runs", running, ACTIVE, null, running),
+            Step("missed keeps since when the version runs", running, MISSED, 200, running),
+            Step("update restarts since when the version runs", running, ACTIVE, 200, ActivationHistory(10, 200, 50)),
+            Step(
+                "first known version after unknown ones",
+                ActivationHistory(10),
+                ACTIVE,
+                100,
+                ActivationHistory(10, 100, 50),
+            ),
         )
         val failures = steps.mapNotNull { step ->
             val actual = step.before.record(step.state, at = 50, versionCode = step.version)

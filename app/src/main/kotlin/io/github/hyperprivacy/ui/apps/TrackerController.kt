@@ -422,5 +422,5 @@ private class AppsUiBuilder(
     }
 
     private fun hits(pkg: String, ruleId: String): Long =
-        status?.let { runCatching { it.get(pkg, ruleId)?.totalHits }.getOrNull() } ?: 0
+        status?.let { runCatching { it.get(pkg, ruleId)?.displayedHits }.getOrNull() } ?: 0
 }
