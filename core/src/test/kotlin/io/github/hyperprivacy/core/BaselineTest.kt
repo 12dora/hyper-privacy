@@ -30,8 +30,8 @@ class BaselineTest {
     fun `generated table is populated and only lists vendor packages`() {
         assertTrue(Baseline.packages.size > MIN_SURVEYED)
         val vendor = Regex(
-            "^(com\\.(miui|xiaomi|mi|android|mobiletools|baidu\\.input|sohu|iflytek|milink|lbe|duokan|mfashion|fido)" +
-                "|miui|com\\.unionpay\\.tsm)",
+            """^(com\.(miui|xiaomi|mi|android|mobiletools|baidu\.input|sohu|iflytek|milink|lbe|duokan|mfashion""" +
+                """|fido)|miui|com\.unionpay\.tsm)""",
         )
         assertEquals(emptyList(), Baseline.packages.filterNot { vendor.containsMatchIn(it) })
         assertNull(Baseline.of("com.example.not.surveyed"))
