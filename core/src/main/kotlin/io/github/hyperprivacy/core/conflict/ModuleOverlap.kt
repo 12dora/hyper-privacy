@@ -50,7 +50,7 @@ public object ModuleOverlap {
         RegexOption.IGNORE_CASE,
     )
     private val ADS_WORDS = Regex(
-        "\\bad[ -]?block|\\bads?\\b|block(ing)? ads|广告",
+        """\bad[ -]?block|\bads?\b|block(ing)? ads|广告""",
         RegexOption.IGNORE_CASE,
     )
     private val PRIVACY_WORDS = Regex(
@@ -59,7 +59,7 @@ public object ModuleOverlap {
     )
 
     private val DEVICE_WORDS = Regex(
-        "\\bdevice ?ids?\\b|\\bandroid ?ids?\\b|\\bimei\\b|\\boaid\\b|设备标识|设备号|设备 ?id|机型伪装|伪装机型",
+        """\bdevice ?ids?\b|\bandroid ?ids?\b|\bimei\b|\boaid\b|设备标识|设备号|设备 ?id|机型伪装|伪装机型""",
         RegexOption.IGNORE_CASE,
     )
 
