@@ -10,13 +10,16 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Rootless mode: detect the Shizuku manager and open it (to start its service). -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- No network access, ever (updates are a link to the browser): removed even if a library asks. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
-    <!-- Only used while a timed pause is pending: its receiver is disabled otherwise (PauseAlarm). -->
+    <!-- Only used while a timed pause is pending, or while rootless mode is on (its receiver
+         and persisted retry job); disabled otherwise (PauseAlarm, RootlessSchedule). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Normal permission (API 33+), granted at install: resumes a timed pause on time. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -49,6 +52,17 @@
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
 
+        <!-- Rootless mode: the Shizuku server hands its binder to this app through this provider
+             (documented setup). Only holders of INTERACT_ACROSS_USERS_FULL (signature|privileged,
+             i.e. the Shizuku server) can reach it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- Ends a timed pause: the target of this app's own one-shot alarm. -->
         <receiver
             android:name=".pause.PauseReceiver"
@@ -63,5 +77,23 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Rootless mode: starts this process after a reboot so a running Shizuku hands over its
+             binder and the firewall cuts are applied again. Enabled only while rootless mode is on
+             or a clean-up is pending (RootlessSchedule). -->
+        <receiver
+            android:name=".rootless.RootlessBootReceiver"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Rootless mode: periodic retry until this boot's cuts are verified (RootlessSchedule). -->
+        <service
+            android:name=".rootless.RootlessJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

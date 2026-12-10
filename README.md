@@ -1,6 +1,6 @@
 # HyperPrivacy 隐私卫士
 
-面向小米 HyperOS 的 LSPosed 隐私与广告拦截模块，覆盖系统应用与用户安装应用，不影响厂商核心服务。
+面向小米 HyperOS 的 LSPosed 隐私与广告拦截模块，覆盖系统应用与用户安装应用，不影响厂商核心服务。已支持无需 Root 的 Shizuku 模式（功能受限）。
 
 [![CI](https://github.com/12dora/hyper-privacy/actions/workflows/ci.yml/badge.svg)](https://github.com/12dora/hyper-privacy/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/12dora/hyper-privacy?include_prereleases)](https://github.com/12dora/hyper-privacy/releases)
@@ -42,15 +42,42 @@
 - **隐藏已安装应用**：按应用隐藏其他已安装的第三方应用，支持自定义保持可见的白名单及严格模式。
 - **模块自隐藏**：默认对第三方应用隐藏本模块，可在「设置 → 隐私」中随时切换，即时生效。
 
+### 免 Root 模式
+
+- **Shizuku 即可使用**：无需 Root 与 LSPosed，授权 Shizuku 后在概览页进入「免 Root 模式」，对 4 个纯上报系统应用（系统分析、系统广告、运营商终端登记、SIM 激活上报）在内核防火墙层断网，同样覆盖原生流量。
+- **自动重新应用**：断网规则重启后清除，Shizuku 运行后自动恢复（最迟 15 分钟，打开本应用立即生效）；LSPosed 模块生效时该模式自动隐藏。
+- **能力有限**：其余规则、第三方应用防护与系统层隐藏仍需 Root，详见 [免 Root 模式](docs/rootless.md)。
+
 ### 日常管理
 
 - **即时生效与一键暂停**：规则开关切换后即时作用于运行中的应用；第三方应用开启防护后，重新启动该应用即可生效。支持暂停全部拦截 15 分钟、1 小时或直至手动恢复。
+- **拦截统计**：按规则或按应用查看各项拦截次数，可随时清空计数。
 - **规则健康检测与诊断**：自动识别应用更新导致的规则「已失效」「待验证」状态，对本机未包含的组件标记为「不适用」；开启诊断模式可记录外连请求与拦截耗时，并导出不含个人信息的诊断报告。
 - **冲突提示与配置备份**：首页自动提示功能重叠模块与重启需求，可一键关闭本模块中与之冲突的功能；支持导出与导入规则、应用选项及外观配置（不含密钥与运行状态）。
 - **零网络权限**：应用自身不申请网络权限，不收集或上传任何数据。
 - **外观**：支持浅色 / 深色模式、动态取色与多套内置配色。
 
 防护范围、保持正常的服务与数据采集方式详见 [防护范围与规则覆盖](docs/privacy-surface.md) 与 [应用如何收集隐私数据](docs/collection-techniques.md)。
+
+## LSPosed 版与 Shizuku 版对比
+
+同一安装包：LSPosed 模块生效时使用完整功能；未安装 LSPosed 时，可通过 Shizuku 启用「免 Root 模式」。
+
+| 功能 | LSPosed 版 | Shizuku 版 |
+|---|:-:|:-:|
+| 需要 Root | 是 | 否 |
+| 纯上报系统应用断网（内核防火墙，4 条规则） | ✓ | ✓ |
+| 系统应用域名、接口路径与方法规则（其余 106 条） | ✓ | ✗ |
+| 第三方应用追踪 SDK 拦截与按来源拦截广告 | ✓ | ✗ |
+| OAID / VAID / AAID 清零、DRM 设备号隔离 | ✓ | ✗ |
+| 强制系统 DNS、拦截原生网络请求 | ✓ | ✗ |
+| 随机化硬件指纹、传感器防护 | ✓ | ✗ |
+| 隐藏标识设置项、设备名与已安装应用 | ✓ | ✗ |
+| 模块自隐藏 | ✓ | ✗ |
+| 规则健康检测、诊断模式、一键暂停 | ✓ | ✗ |
+| 重启后自动恢复 | 开机即生效 | Shizuku 运行后恢复 |
+
+免 Root 模式仅使用 shell 权限，无法注入其他应用进程或系统服务，因此只能复现内核防火墙这一层。详见 [免 Root 模式](docs/rootless.md)。
 
 ## 工作原理
 
@@ -85,6 +112,8 @@ HyperOS 已内置剪贴板读取提示、应用联网控制、自启动与关联
 
 更新模块后请重启一次设备，以加载系统层变更。
 
+没有 Root 时可改用 Shizuku 的[免 Root 模式](docs/rootless.md)，仅提供 4 项系统应用断网防护。
+
 ## 常见问题
 
 **是否会影响推送、云同步、支付或应用更新？**
@@ -104,6 +133,9 @@ LSPosed 不会自动勾选新装应用。在 HyperPrivacy 首页点击未防护�
 
 **「已失效」「待验证」「不适用」分别代表什么？**
 「已失效」表示应用更新后原拦截点失效；「待验证」表示应用已更新、尚未运行，下次运行时自动验证，无需操作；「不适用」表示本机该应用未包含对应组件（含厂商已移除），属正常状态。
+
+**没有 Root 能用吗？**
+可以，但功能有限。安装并启动 Shizuku 后，在概览页开启「免 Root 防护」，仅对 4 个纯上报系统应用断网；重启后需 Shizuku 运行才会恢复（ADB 模式下每次重启都需重新启动 Shizuku）。完整的 110 条规则与第三方应用防护需要 Root 与 LSPosed，详见 [免 Root 模式](docs/rootless.md)。
 
 **是否支持其他小米机型？有哪些防护边界？**
 规则仅针对本机已安装应用生效，其他 HyperOS 机型可直接使用。部分原生或自建加密网络通道、服务端关联、应用自有代码内的广告及用户主动授权的数据采集不在覆盖范围内，详见 [防护范围与规则覆盖](docs/privacy-surface.md)。
@@ -128,7 +160,8 @@ python3 -I scripts/gen-trackers.py   # 修改特征库后重新生成 SDK 特征
 - **Sensor protection** (per app, opt-in): coarsens motion, magnetic, barometer, light and battery readings so apps cannot easily infer keystrokes, speech, floor level or movement, or fingerprint the device from sensor calibration errors.
 - **System-level hiding**: hides identifier-bearing system settings, custom device names, installed app lists (per app), and the module itself from third-party apps.
 - **Layered enforcement with stability safeguards**: combines kernel firewall for pure-telemetry system apps, DNS, TLS SNI, path-level HTTP/WebView hooks, and SDK method no-ops. Uses no VPN slot and requests no network permission in the app itself.
-- **Requirements**: HyperOS (Android 14+), root with LSPosed (libxposed API 101+). One reboot is required after install or update for system-level features; rule switches apply immediately, and per-app protection takes effect after the app restarts.
+- **Rootless mode (limited)**: without root, the same APK can apply the four kernel-firewall rules for pure-telemetry system apps through Shizuku; everything else requires LSPosed.
+- **Requirements**: HyperOS (Android 14+), root with LSPosed (libxposed API 101+), or Shizuku for rootless mode. One reboot is required after install or update for system-level features; rule switches apply immediately, and per-app protection takes effect after the app restarts.
 
 HyperOS built-in privacy controls (clipboard prompts, network control, auto-start management, OAID reset, approximate location, blank-info pass, behavior records, app lock / dual apps) are intentionally not duplicated.
 

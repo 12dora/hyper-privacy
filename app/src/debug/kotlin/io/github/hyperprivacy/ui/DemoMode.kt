@@ -13,6 +13,9 @@ import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.core.system.AppListConfig
 import io.github.hyperprivacy.ui.apps.AppSwitch
 import io.github.hyperprivacy.ui.apps.AppsUi
+import io.github.hyperprivacy.ui.rootless.RootlessModel
+import io.github.hyperprivacy.ui.rootless.StaticRootless
+import io.github.hyperprivacy.ui.rootless.sampleRootless
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,8 +89,6 @@ internal class DemoModel(paused: Boolean) :
         override fun dismiss() = update { conflictDismissed = true }
 
         override fun restoreHint() = update { conflictDismissed = false }
-
-        override fun loadScopes() = Unit
     }
 
     override val trackers: AppsModel = object : AppsModel {
@@ -112,6 +113,10 @@ internal class DemoModel(paused: Boolean) :
             override fun reset() = update { allowlist = null }
         }
     }
+
+    override val rootless: RootlessModel = StaticRootless(sampleRootless())
+
+    override val counts: CountsModel = CountsModel { update { hitsClearedAt = System.currentTimeMillis() } }
 
     override val config: BackupModel = object : BackupModel {
         override val pendingImport: StateFlow<ConfigBackup?> = MutableStateFlow(null)

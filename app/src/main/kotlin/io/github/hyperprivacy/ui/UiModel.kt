@@ -7,6 +7,7 @@ import io.github.hyperprivacy.core.config.ProtectionPause
 import io.github.hyperprivacy.core.conflict.SwitchOff
 import io.github.hyperprivacy.ui.apps.AppSwitch
 import io.github.hyperprivacy.ui.apps.AppsUi
+import io.github.hyperprivacy.ui.rootless.RootlessModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -43,9 +44,6 @@ internal interface ConflictModel {
 
     /** Shows the Overview hint again for everything dismissed so far. */
     fun restoreHint()
-
-    /** Reads the scopes the overlapping modules declare (off the main thread), for the detail page. */
-    fun loadScopes()
 }
 
 /** User-installed apps and their protection. */
@@ -81,6 +79,12 @@ internal interface AllowlistModel {
     fun reset()
 }
 
+/** The blocked counts shown on Overview and their page. */
+internal fun interface CountsModel {
+    /** Restarts the counts from zero; rule health keeps the full history. */
+    fun clear()
+}
+
 /** Configuration export and import. */
 internal interface BackupModel {
     /** A file read and checked, waiting for the user to confirm. */
@@ -105,6 +109,8 @@ internal interface UiModel {
     val pause: PauseModel
     val conflicts: ConflictModel
     val config: BackupModel
+    val rootless: RootlessModel
+    val counts: CountsModel
 
     fun setRulesEnabled(ruleIds: Collection<String>, enabled: Boolean)
 

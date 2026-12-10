@@ -38,6 +38,14 @@ public object ConflictFix {
         switchesOf(areas.flatMap { OverlapTargets.conflicting(scope, it, ours) })
 
     /**
+     * The [areas] where something of ours still conflicts with a module of [scope]: an area is
+     * resolved once its fix ([of]) is empty, so turning off exactly what the fix offered resolves
+     * it. An unknown scope counts as acting everywhere, so it is never resolved too early.
+     */
+    public fun unresolved(scope: DeclaredScope, areas: Collection<OverlapArea>, ours: OurSide): List<OverlapArea> =
+        areas.filter { of(scope, listOf(it), ours).isNotEmpty() }
+
+    /**
      * [targets] as distinct switches. App-list hiding on system_server stands for every hiding app
      * ([SwitchOff.HideAllApps], which then replaces the per-app ones); hiding this module is only
      * named on system_server.

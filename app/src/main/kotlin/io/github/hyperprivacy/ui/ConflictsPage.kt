@@ -39,11 +39,9 @@ internal fun ConflictsPage(state: UiState, shell: Shell, modifier: Modifier) {
     val stateNow = rememberUpdatedState(state)
     val model = shell.model
     val apps by model.trackers.state.collectAsStateWithLifecycle()
-    // Declared scopes and protected apps are read only now, off the main thread, never for Overview.
-    LaunchedEffect(model) {
-        model.conflicts.loadScopes()
-        model.trackers.start()
-    }
+    // Protected apps are listed only now, off the main thread, never for Overview (declared scopes
+    // are read with every scan).
+    LaunchedEffect(model) { model.trackers.start() }
     val actions = remember(shell, context) {
         ConflictActions(
             onBack = shell.nav::pop,

@@ -130,8 +130,10 @@ private class HealthSnapshot(private val store: StatusStore) {
     private val sinksEverActive: Map<String, Set<String>> by lazy { store.sinksEverActive() }
 
     fun row(rule: Rule, enabled: Boolean): RuleHealthRow {
+        val statuses = rule.packages.associateWith { store.get(it, rule.id) }
+        val ruleLastHitAt = StatusRows.lastHitAcross(statuses.values)
         val packages = rule.packages.sorted().map { pkg ->
-            var signals = signals(rule, pkg, enabled)
+            var signals = signals(pkg, statuses[pkg], ruleLastHitAt, enabled)
             var health = RuleHealth.evaluate(rule, signals, clock)
             // Only a would-be BROKEN or NEEDS_REVIEW result pays for the APK scan (once per build,
             // cached); a removal proven once keeps the rule NOT_APPLICABLE after a reboot too.
@@ -150,9 +152,8 @@ private class HealthSnapshot(private val store: StatusStore) {
         return RuleHealthRow(rule.id, enabled, Health.worst(packages.map { it.health }), packages)
     }
 
-    private fun signals(rule: Rule, pkg: String, enabled: Boolean): HealthSignals {
+    private fun signals(pkg: String, status: StoredStatus?, ruleLastHitAt: Long?, enabled: Boolean): HealthSignals {
         val version = installedVersion(pkg)
-        val status = store.get(pkg, rule.id)
         val meta = store.meta.get(pkg)
         return HealthSignals(
             installed = version != null,
@@ -167,6 +168,9 @@ private class HealthSnapshot(private val store: StatusStore) {
             lastProcessSeenAt = meta?.lastSeenAt,
             activeSince = status?.activeSince,
             lastHitAt = status?.lastHitAt,
+            lastHitVersion = status?.lastHitVersion,
+            totalHits = status?.totalHits ?: 0,
+            ruleLastHitAt = ruleLastHitAt,
             enabled = enabled,
         )
     }

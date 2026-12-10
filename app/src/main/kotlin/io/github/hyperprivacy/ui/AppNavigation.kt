@@ -32,8 +32,12 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.app.AppScreen
+import io.github.hyperprivacy.ui.blocked.BlockedMemory
+import io.github.hyperprivacy.ui.blocked.BlockedScreen
+import io.github.hyperprivacy.ui.blocked.rememberBlockedMemory
 import io.github.hyperprivacy.ui.detail.RuleDetailScreen
 import io.github.hyperprivacy.ui.health.HealthScreen
+import io.github.hyperprivacy.ui.rootless.RootlessScreen
 import io.github.hyperprivacy.ui.search.SearchScreen
 import io.github.hyperprivacy.ui.settings.EndpointsScreen
 import io.github.hyperprivacy.ui.settings.SettingsScreen
@@ -87,6 +91,8 @@ internal class Shell(
     val overview: TabScroll,
     val system: SystemMemory,
     val apps: AppsMemory,
+    /** The blocked-count page's view, unfolded groups and position, kept while a rule is open over it. */
+    val blocked: BlockedMemory,
     val snackbar: SnackbarHostState,
     /** Outlives every page: work started from a page (a write, its undo snackbar) is not cut short by leaving it. */
     val scope: CoroutineScope,
@@ -138,10 +144,11 @@ internal fun AppNavigation(model: UiModel) {
     val overview = rememberTabScroll()
     val system = rememberSystemMemory()
     val apps = rememberAppsMemory()
+    val blocked = rememberBlockedMemory()
     val snackbar = remember { SnackbarHostState() }
     val shellScope = rememberCoroutineScope()
-    val shell = remember(model, stackHolder, tabHolder, overview, system, apps, snackbar, shellScope) {
-        Shell(model, Navigator(stackHolder), tabHolder, overview, system, apps, snackbar, shellScope)
+    val shell = remember(model, stackHolder, tabHolder, overview, system, apps, blocked, snackbar, shellScope) {
+        Shell(model, Navigator(stackHolder), tabHolder, overview, system, apps, blocked, snackbar, shellScope)
     }
     ScopeMessages(shell)
     // Default unfolding is a one-off effect of the first state, not a write made while composing.
@@ -187,6 +194,28 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
 
         Route.Endpoints -> EndpointsScreen(state, model::refreshObserved, model::clearObserved, nav::pop, modifier)
 
+        Route.Blocked -> BlockedScreen(state, openRule, model.counts::clear, nav::pop, modifier, shell.blocked)
+
+        Route.Conflicts -> ConflictsPage(state, shell, modifier)
+
+        Route.Rootless -> RootlessScreen(model.rootless, nav::pop, modifier)
+
+        is Route.App, Route.AppDefaults, Route.Allowlist, is Route.UserApp, is Route.RuleDetail ->
+            DetailPage(route, state, shell, modifier)
+
+        // The root is shown by TabsPage, never as a pushed page.
+        Route.Tabs -> Unit
+    }
+}
+
+/** The pages about one rule or app, and the lists that edit what apps start with. */
+@Composable
+private fun DetailPage(route: Route, state: UiState, shell: Shell, modifier: Modifier) {
+    val model = shell.model
+    val nav = shell.nav
+    val toggleRule: (String, Boolean) -> Unit = { id, on -> model.setRulesEnabled(listOf(id), on) }
+    val openRule: (String) -> Unit = { nav.push(Route.RuleDetail(it)) }
+    when (route) {
         // Until the first state arrives there is nothing to show, and "not found" would flash.
         is Route.App -> if (state.loaded) {
             AppScreen(route.packageName, state, toggleRule, openRule, nav::pop, modifier)
@@ -195,8 +224,6 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
         Route.AppDefaults -> AppDefaultsPage(state, model.trackers, nav, modifier)
 
         Route.Allowlist -> AllowlistPage(state, model.trackers, nav, modifier)
-
-        Route.Conflicts -> ConflictsPage(state, shell, modifier)
 
         is Route.UserApp -> UserAppPage(route.packageName, state, model.trackers, nav, shell.apps, modifier)
 
@@ -210,8 +237,7 @@ private fun Page(route: Route, state: UiState, shell: Shell, modifier: Modifier)
             )
         }
 
-        // The root is shown by TabsPage, never as a pushed page.
-        Route.Tabs -> Unit
+        else -> Unit
     }
 }
 
