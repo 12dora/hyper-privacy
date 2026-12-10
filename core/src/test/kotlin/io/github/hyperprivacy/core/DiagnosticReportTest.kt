@@ -106,7 +106,7 @@ class DiagnosticReportTest {
             Regex("- baseline device: (yes|no)"),
             Regex("- [a-z0-9._-]+: \\d+ of \\d+ packages"),
             Regex("- [a-z0-9._-]+ \\[(on|off)] [A-Z_]+"),
-            Regex("  - [A-Za-z0-9_.]+: [A-Z_]+ \\(installed (\\d+|-), baseline (\\d+|-), last active (\\d+|-)\\)"),
+            Regex("""  - [A-Za-z0-9_.]+: [A-Z_]+ \(installed (\d+|-), baseline (\d+|-), last active (\d+|-)\)"""),
             Regex("- [A-Za-z0-9_.]+: [A-Za-z0-9._+-]+"),
             Regex("- [A-Za-z0-9_.]+ [a-z0-9.:\\[\\]-]+(/[A-Za-z0-9._+*-]*)*"),
             Regex("\\(none\\)"),

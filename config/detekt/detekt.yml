@@ -30,6 +30,9 @@ exceptions:
 style:
   MaxLineLength:
     maxLineLength: 120
+  StringShouldBeRawString:
+    # Tab- and newline-separated test data reads better escaped than as invisible raw characters.
+    ignoredCharacters: ['\n', '\t']
   ReturnCount:
     max: 4
     excludeReturnFromLambda: true
