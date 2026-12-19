@@ -279,6 +279,13 @@
     <string name="scope_denied">LSPosed did not approve the request</string>
     <string name="scope_no_response">No response yet. Check the LSPosed notification or enable the apps in LSPosed</string>
     <string name="scope_unsupported">Can\'t request scope. Enable the apps in LSPosed manually</string>
+
+    <!-- Repeated abnormal exit prompt -->
+    <string name="exit_alert_title">App exiting repeatedly</string>
+    <string name="exit_alert_body">%1$s exited unexpectedly several times. If paused, you can re-enable it in LSPosed.</string>
+    <string name="exit_alert_pause">Pause protection</string>
+    <string name="exit_alert_ignore">Ignore</string>
+    <string name="exit_alert_pause_failed">Couldn\'t pause protection. Remove it in LSPosed</string>
     <plurals name="detail_not_installed">
         <item quantity="one">%1$d more app not installed</item>
         <item quantity="other">%1$d more apps not installed</item>

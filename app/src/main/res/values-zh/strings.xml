@@ -254,6 +254,13 @@
     <string name="scope_denied">LSPosed 未批准此请求</string>
     <string name="scope_no_response">暂未收到回应，请查看 LSPosed 通知或在 LSPosed 中手动启用</string>
     <string name="scope_unsupported">无法发起请求，请在 LSPosed 中手动勾选</string>
+
+    <!-- 应用反复退出提示 -->
+    <string name="exit_alert_title">应用反复退出</string>
+    <string name="exit_alert_body">「%1$s」多次异常退出。暂停后可在 LSPosed 中重新勾选。</string>
+    <string name="exit_alert_pause">暂停保护</string>
+    <string name="exit_alert_ignore">忽略</string>
+    <string name="exit_alert_pause_failed">无法暂停保护，请在 LSPosed 中手动移出</string>
     <plurals name="detail_not_installed">
         <item quantity="other">另有 %1$d 个应用未安装</item>
     </plurals>

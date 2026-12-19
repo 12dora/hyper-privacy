@@ -158,6 +158,7 @@ internal fun AppNavigation(model: UiModel) {
         Shell(model, Navigator(stackHolder), tabHolder, overview, system, apps, blocked, snackbar, shellScope)
     }
     ScopeMessages(shell)
+    ExitAlertPrompt(shell)
     // Default unfolding is a one-off effect of the first state, not a write made while composing.
     LaunchedEffect(state.loaded) {
         if (state.loaded && system.expanded == null) {
@@ -337,20 +338,25 @@ private fun ScopeMessages(shell: Shell) {
     var pending by remember { mutableStateOf<ScopeResult?>(null) }
     val device = shell.model.device
     LaunchedEffect(device) { device.messages.collect { pending = it } }
+    ShowOnScopeHost(shell, pending?.let { resources.getString(it.messageRes()) }) { pending = null }
+}
+
+@Composable
+internal fun ShowOnScopeHost(shell: Shell, message: String?, onConsumed: () -> Unit) {
     val host = shell.scopeHost()
-    LaunchedEffect(pending, host, resources) {
-        val result = pending ?: return@LaunchedEffect
+    LaunchedEffect(message, host) {
+        val text = message ?: return@LaunchedEffect
         if (host == null) {
             delay(SCOPE_MESSAGE_WAIT_MS)
-            pending = null
+            onConsumed()
             return@LaunchedEffect
         }
-        pending = null
+        onConsumed()
         host.currentSnackbarData?.dismiss()
-        // On the shell's scope: clearing `pending` restarts this effect, which must not cancel the snackbar.
+        // On the shell's scope: clearing the message restarts this effect, which must not cancel the snackbar.
         shell.scope.launch {
             withTimeoutOrNull(LONG_SNACKBAR_MS) {
-                host.showSnackbar(resources.getString(result.messageRes()), duration = SnackbarDuration.Long)
+                host.showSnackbar(text, duration = SnackbarDuration.Long)
             }
         }
     }

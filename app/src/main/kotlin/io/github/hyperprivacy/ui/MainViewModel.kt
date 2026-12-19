@@ -20,6 +20,7 @@ import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.system.AppListConfig
 import io.github.hyperprivacy.core.tracker.TrackerProtection
 import io.github.hyperprivacy.rootless.RootlessController
+import io.github.hyperprivacy.status.ExitAlerts
 import io.github.hyperprivacy.status.StatusStore
 import io.github.hyperprivacy.status.systemReport
 import io.github.hyperprivacy.ui.apps.TrackerController
@@ -87,6 +88,7 @@ internal class MainViewModel(application: Application) :
         installed = { backend?.view?.apps?.packages },
         refreshApps = { backend?.refreshApps() },
         onChange = { rebuildRequests.trySend(Unit) },
+        onChecked = { backoff.refresh(it) },
     )
 
     /** User-installed apps and tracker protection; starts when an Apps page is first shown. */
@@ -98,6 +100,24 @@ internal class MainViewModel(application: Application) :
         status = { backend?.store },
         service = { boundService },
         scopeBroker = scopeBroker,
+    )
+
+    /** User-confirmed per-app LSPosed scope backoff after abnormal exits. */
+    val backoff: ScopeBackoff = ScopeBackoff(
+        scope = viewModelScope,
+        worker = worker,
+        env = AndroidBackoffEnvironment(
+            context = application,
+            service = { boundService },
+            prefs = { remotePrefs.get() },
+            broker = scopeBroker,
+            label = { pkg -> backend?.view?.apps?.labelOf(pkg) ?: pkg },
+            onRefreshScopes = {
+                device.check()
+                rebuildRequests.trySend(Unit)
+                trackers.refresh()
+            },
+        ),
     )
 
     /** The global pause switch. */
@@ -155,6 +175,7 @@ internal class MainViewModel(application: Application) :
             // Bind the current service before the first rebuild so the module never flashes as unreachable.
             bind(ModuleConnection.service.value)
             launch { ModuleConnection.service.collect(::bind) }
+            launch { ExitAlerts.updates.collect { device.check() } }
             launch {
                 delay(SETTLE_MS)
                 settled = true

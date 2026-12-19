@@ -80,6 +80,23 @@ internal class ScopeBroker(
         batch.remove(client, packages)
     }
 
+    /**
+     * Removes a single [packageName] from the LSPosed scope and stops asking for it on behalf of
+     * every client. Returns `true` only when [packageName] was granted, `removeScope` succeeded,
+     * and a fresh scope read confirms it is no longer granted. Worker only.
+     */
+    fun removeScope(packageName: String): Boolean {
+        val target = service() ?: return false
+        val current = runCatching { target.scope.toSet() }.getOrNull() ?: return false
+        if (packageName !in current) return false
+        val packages = listOf(packageName)
+        Client.entries.forEach { batch.remove(it, packages) }
+        val removed = runCatching { target.removeScope(packages) }.isSuccess &&
+            runCatching { target.scope.toSet() }.getOrNull()?.let { packageName !in it } == true
+        if (removed) changed()
+        return removed
+    }
+
     private fun send() {
         val request = batch.send() ?: return
         cancelTimers()

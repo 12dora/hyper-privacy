@@ -64,6 +64,7 @@ internal class ScopeSync(
     private val installed: () -> Set<String>?,
     private val refreshApps: () -> Unit,
     private val onChange: () -> Unit,
+    private val onChecked: (Set<String>?) -> Unit = {},
 ) : ScopeModel {
     /** Every scope request outcome, the catalog's and tracker protection's, merged per answer by the broker. */
     override val messages: Flow<ScopeResult> get() = broker.messages
@@ -115,13 +116,17 @@ internal class ScopeSync(
         val apps = installed()
         val target = service()
         val granted = target?.let { runCatching { it.scope }.getOrNull() }
+        var effective = granted?.toSet()
         if (target != null && granted != null) {
             val excluded = InjectionPolicy.excludedIn(granted)
-            if (excluded.isNotEmpty()) runCatching { target.removeScope(excluded) }
+            if (excluded.isNotEmpty() && runCatching { target.removeScope(excluded) }.isSuccess) {
+                effective = effective?.minus(excluded.toSet())
+            }
             broker.remove(ScopeBroker.Client.CATALOG, granted)
         }
-        missing = if (apps == null || granted == null) emptyList() else DeviceCoverage.missingScope(apps, granted)
-        systemInScope = if (apps == null || granted == null) null else Catalog.SYSTEM_SCOPE !in missing
+        missing = if (apps == null || effective == null) emptyList() else DeviceCoverage.missingScope(apps, effective)
+        systemInScope = if (apps == null || effective == null) null else Catalog.SYSTEM_SCOPE !in missing
+        onChecked(effective)
     }
 
     private fun requestNow() {
