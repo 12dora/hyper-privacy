@@ -28,10 +28,19 @@ internal object TsvRows {
         return fields.joinToString(FIELD_SEPARATOR.toString())
     }
 
-    fun <T : Any> decode(text: String?, fieldCount: Int, maxRows: Int, parse: (List<String>) -> T?): List<T> {
+    fun <T : Any> decode(text: String?, fieldCount: Int, maxRows: Int, parse: (List<String>) -> T?): List<T> =
+        decode(text, fieldCount, fieldCount, maxRows, parse)
+
+    fun <T : Any> decode(
+        text: String?,
+        minFields: Int,
+        maxFields: Int,
+        maxRows: Int,
+        parse: (List<String>) -> T?,
+    ): List<T> {
         val out = ArrayList<T>()
         forEachLine(text, maxRows + SLACK_LINES) { line ->
-            fields(line, fieldCount)?.let(parse)?.let(out::add)
+            fields(line, minFields, maxFields)?.let(parse)?.let(out::add)
             out.size < maxRows
         }
         return out
@@ -51,17 +60,21 @@ internal object TsvRows {
     }
 
     /** The fields of [line] when it has exactly [count] of them, else `null`. */
-    fun fields(line: String, count: Int): List<String>? {
-        val out = ArrayList<String>(count)
+    fun fields(line: String, count: Int): List<String>? = fields(line, count, count)
+
+    /** The fields of [line] when it has between [minCount] and [maxCount] of them, else `null`. */
+    fun fields(line: String, minCount: Int, maxCount: Int): List<String>? {
+        val out = ArrayList<String>(maxCount)
         var start = 0
-        while (out.size < count - 1) {
+        while (true) {
             val end = line.indexOf(FIELD_SEPARATOR, start)
-            if (end < 0) return null
+            if (end < 0) {
+                out += line.substring(start)
+                return out.takeIf { it.size in minCount..maxCount }
+            }
+            if (out.size >= maxCount - 1) return null
             out += line.substring(start, end)
             start = end + 1
         }
-        if (line.indexOf(FIELD_SEPARATOR, start) >= 0) return null
-        out += line.substring(start)
-        return out
     }
 }

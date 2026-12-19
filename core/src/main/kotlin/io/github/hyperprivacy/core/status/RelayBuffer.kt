@@ -39,7 +39,7 @@ public class RelayBuffer(
         }
         batch.sinks.forEach { row -> sinks.merge(SinkKey(row.packageName, row.sink), row, maxSinks) { row } }
         batch.observed.forEach(::addObserved)
-        batch.meta.forEach { row -> meta.merge(row.packageName, row, maxMeta) { row } }
+        batch.meta.forEach { row -> meta.merge(row.packageName, row, maxMeta) { old -> mergeMeta(old, row) } }
     }
 
     /** Re-adds rows a failed delivery took ([take]); rows relayed meanwhile keep their newer state. */
@@ -52,8 +52,15 @@ public class RelayBuffer(
         }
         batch.sinks.forEach { row -> sinks.merge(SinkKey(row.packageName, row.sink), row, maxSinks) { it } }
         batch.observed.forEach(::addObserved)
-        batch.meta.forEach { row -> meta.merge(row.packageName, row, maxMeta) { it } }
+        batch.meta.forEach { row -> meta.merge(row.packageName, row, maxMeta) { newer -> mergeMeta(row, newer) } }
     }
+
+    private fun mergeMeta(older: ProcessMeta, newer: ProcessMeta): ProcessMeta =
+        if (newer.versionCode == older.versionCode && older.repeatedExitAt > newer.repeatedExitAt) {
+            newer.copy(repeatedExitAt = older.repeatedExitAt)
+        } else {
+            newer
+        }
 
     private fun addObserved(row: ObservedEndpoint) {
         observed.merge(EndpointKey(row.packageName, row.host, row.pathPrefix), row, maxObserved) { old ->

@@ -61,9 +61,18 @@ public object RelayPayload {
                 val rest = line.substring(tab + 1)
                 when (line.substring(0, tab)) {
                     REPORT -> reports.addRow(rest, StatusCodec.FIELD_COUNT, StatusCodec::parse)
+
                     SINK -> sinks.addRow(rest, SinkCodec.FIELD_COUNT, SinkCodec::parse)
+
                     OBSERVED -> observed.addRow(rest, ObservedCodec.FIELD_COUNT, ObservedCodec::parse)
-                    META -> meta.addRow(rest, MetaCodec.FIELD_COUNT, MetaCodec::parse)
+
+                    META -> meta.addRow(
+                        rest,
+                        MetaCodec.MIN_FIELD_COUNT,
+                        MetaCodec::parse,
+                        maxCount = MetaCodec.MAX_FIELD_COUNT,
+                    )
+
                     PERF -> perf.addRow(rest, PerfCodec.FIELD_COUNT, PerfCodec::parse, PerfCodec.MAX_ROWS)
                 }
             }
@@ -77,9 +86,10 @@ public object RelayPayload {
         count: Int,
         parse: (List<String>) -> T?,
         maxRows: Int = StatusRelay.MAX_ROWS_PER_TABLE,
+        maxCount: Int = count,
     ) {
         if (size >= maxRows) return
-        TsvRows.fields(text, count)?.let(parse)?.let(::add)
+        TsvRows.fields(text, count, maxCount)?.let(parse)?.let(::add)
     }
 
     private fun lines(batch: StatusBatch): List<String> =

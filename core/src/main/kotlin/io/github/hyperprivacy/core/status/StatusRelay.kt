@@ -81,8 +81,9 @@ public object StatusRelay {
      * protected packages of the calling uid); rule reports only for [isProtectedAppRuleId] rules,
      * hit deltas capped at [MAX_HITS_PER_REPORT]; sink states and sink costs only for sinks
      * [isKnownSink] accepts (costs at most [PerfCodec.MAX_ROWS]); observed
-     * network endpoints only (Settings reads are recorded by system_server itself); every time
-     * clamped to [now]; each table capped at [MAX_ROWS_PER_TABLE]. Vendor packages (and
+     * network endpoints only (Settings reads are recorded by system_server itself); endpoint and
+     * process-start times clamped to [now], with out-of-range [ProcessMeta.repeatedExitAt]
+     * discarded to `0`; each table capped at [MAX_ROWS_PER_TABLE]. Vendor packages (and
      * [ProcessMeta.MODULE], system_server's own row) never pass:
      * they report directly.
      */
@@ -117,9 +118,21 @@ public object StatusRelay {
 public fun ObservedEndpoint.clampedTo(now: Long): ObservedEndpoint =
     if (lastSeen <= now) this else copy(firstSeen = minOf(firstSeen, now), lastSeen = now)
 
-/** These facts with a start time no later than [now]. */
-public fun ProcessMeta.clampedTo(now: Long): ProcessMeta =
-    if (processStartAt <= now) this else copy(processStartAt = now)
+/**
+ * These facts with [ProcessMeta.processStartAt] clamped to `[0, now]` and any negative or future
+ * [ProcessMeta.repeatedExitAt] discarded to `0` (clamping a future exit timestamp to [now] would
+ * fabricate a fresh alert on replay).
+ */
+public fun ProcessMeta.clampedTo(now: Long): ProcessMeta {
+    val limit = maxOf(0L, now)
+    val start = minOf(maxOf(0L, processStartAt), limit)
+    val exit = if (repeatedExitAt in 1L..limit) repeatedExitAt else 0L
+    return if (start == processStartAt && exit == repeatedExitAt) {
+        this
+    } else {
+        copy(processStartAt = start, repeatedExitAt = exit)
+    }
+}
 
 /** [a] + [b] for non-negative counts, saturating at [Long.MAX_VALUE] instead of overflowing. */
 public fun saturatingAdd(a: Long, b: Long): Long {
