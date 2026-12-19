@@ -17,6 +17,7 @@ import io.github.hyperprivacy.core.status.EndpointRecorder
 import io.github.hyperprivacy.core.status.HookState
 import io.github.hyperprivacy.core.status.PerfCodec
 import io.github.hyperprivacy.core.status.ProcessMeta
+import io.github.hyperprivacy.core.status.RepeatedExitDetector
 import io.github.hyperprivacy.core.status.RuleReport
 import io.github.hyperprivacy.core.status.StatusBatch
 import io.github.hyperprivacy.core.status.StatusRelay
@@ -41,6 +42,7 @@ import io.github.hyperprivacy.xposed.Sinks
  */
 class StatusProvider : ContentProvider() {
     private val store by lazy { StatusStore(requireNotNull(context)) }
+    private val exitAlerts by lazy { ExitAlerts(requireNotNull(context)) }
 
     override fun onCreate(): Boolean = true
 
@@ -57,6 +59,8 @@ class StatusProvider : ContentProvider() {
         val accepted = accept(StatusContract.decode(extras), callerPackages, isSystemServer, now)
         store.merge(accepted.reports, versionsOf(accepted.reports, accepted.meta)::get)
         store.meta.merge(accepted.meta, receivedAt = now)
+        val alerts = accepted.meta.collectExitAlerts(now)
+        if (alerts.isNotEmpty()) exitAlerts.record(alerts, now)
         store.mergeSinks(accepted.sinks)
         store.mergeObserved(accepted.observed)
         store.perf.merge(accepted.perf)
@@ -158,6 +162,20 @@ private fun accept(batch: StatusBatch, callerPackages: Set<String>, isSystemServ
 /** A package whose rows only arrive relayed by system_server: a protected third-party app. */
 private fun isRelayed(packageName: String): Boolean =
     packageName != Catalog.SYSTEM_SCOPE && packageName !in Catalog.allPackages
+
+private fun List<ProcessMeta>.collectExitAlerts(now: Long): Map<String, Long> {
+    var alerts: HashMap<String, Long>? = null
+    forEach { row ->
+        if (row.packageName in RepeatedExitDetector.knownLaunchers) return@forEach
+        val at = row.repeatedExitAt
+        if (at in 1L..now && row.packageName.isNotEmpty()) {
+            val map = alerts ?: HashMap<String, Long>().also { alerts = it }
+            val prev = map[row.packageName]
+            if (prev == null || at > prev) map[row.packageName] = at
+        }
+    }
+    return alerts ?: emptyMap()
+}
 
 private fun RuleReport.isAuthorized(callerPackages: Set<String>, isSystemServer: Boolean): Boolean {
     // Tracker and app-level rules of a protected app: relayed by system_server only.

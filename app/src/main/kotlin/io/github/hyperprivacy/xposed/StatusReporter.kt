@@ -105,6 +105,9 @@ internal class StatusReporter(
         }
     }
 
+    /** Probe for repeated abnormal foreground exits, sharing this reporter's delivery and executor. */
+    val exitProbe: RepeatedExitProbe by lazy { RepeatedExitProbe(log, context, delivery) { executor } }
+
     fun state(packageName: String, ruleId: String, state: HookState) {
         states[RuleKey(packageName, ruleId)] = state
         markDirty()
@@ -186,7 +189,9 @@ internal class StatusReporter(
         } finally {
             scheduled.set(false)
         }
-        if (again) schedule()
+        // Re-check dirty after clearing scheduled: a relayed alert can arrive between the final
+        // dirty read and scheduled.set(false), where its schedule() call sees scheduled == true.
+        if (again || dirty.get()) schedule()
     }
 
     /** One delivery attempt; returns whether another flush is due. */

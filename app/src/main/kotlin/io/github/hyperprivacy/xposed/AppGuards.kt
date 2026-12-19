@@ -38,6 +38,7 @@ internal class AppGuards(
         extraGuards?.let { log.guard("extra guards") { it(env) } }
         // Diagnostics only; like the observe-only network sinks, it needs the switch at process start.
         if (switches.observe) log.guard("code-load diagnostics") { CodeLoadGuard(env).install() }
+        log.guard("repeated exit probe") { reporter.exitProbe.schedule(packageName) }
     }
 
     private fun installMethodRules(env: GuardEnv) {
