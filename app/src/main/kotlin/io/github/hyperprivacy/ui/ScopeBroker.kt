@@ -1,5 +1,6 @@
 package io.github.hyperprivacy.ui
 
+import io.github.hyperprivacy.core.scope.InjectionPolicy
 import io.github.hyperprivacy.core.scope.ScopeBatch
 import io.github.libxposed.service.XposedService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -65,7 +66,8 @@ internal class ScopeBroker(
 
     /** Asks LSPosed for [packages] on behalf of [client], together with whatever else is waiting. */
     fun request(client: Client, packages: Collection<String>) {
-        if (!batch.add(client, packages)) return
+        val allowed = packages.filterNot(InjectionPolicy::isExcluded)
+        if (allowed.isEmpty() || !batch.add(client, allowed)) return
         debounce?.cancel()
         debounce = scope.launch(worker) {
             delay(DEBOUNCE_MS)

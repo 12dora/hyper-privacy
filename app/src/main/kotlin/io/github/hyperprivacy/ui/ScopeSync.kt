@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import io.github.hyperprivacy.core.rule.Catalog
 import io.github.hyperprivacy.core.scope.DeviceCoverage
+import io.github.hyperprivacy.core.scope.InjectionPolicy
 import io.github.hyperprivacy.core.scope.ScopeBatch
 import io.github.hyperprivacy.status.bootTimeMillis
 import io.github.libxposed.service.XposedService
@@ -107,12 +108,18 @@ internal class ScopeSync(
 
     /**
      * Re-reads the granted scope; worker only. Unknown (no service, binder error) hides the row. Entries
-     * found granted (e.g. added in the LSPosed manager) are no longer asked for.
+     * found granted (e.g. added in the LSPosed manager) are no longer asked for, and excluded packages
+     * left in scope by older versions are removed.
      */
     fun check() {
         val apps = installed()
-        val granted = service()?.let { runCatching { it.scope }.getOrNull() }
-        granted?.let { broker.remove(ScopeBroker.Client.CATALOG, it) }
+        val target = service()
+        val granted = target?.let { runCatching { it.scope }.getOrNull() }
+        if (target != null && granted != null) {
+            val excluded = InjectionPolicy.excludedIn(granted)
+            if (excluded.isNotEmpty()) runCatching { target.removeScope(excluded) }
+            broker.remove(ScopeBroker.Client.CATALOG, granted)
+        }
         missing = if (apps == null || granted == null) emptyList() else DeviceCoverage.missingScope(apps, granted)
         systemInScope = if (apps == null || granted == null) null else Catalog.SYSTEM_SCOPE !in missing
     }

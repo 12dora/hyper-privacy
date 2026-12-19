@@ -15,6 +15,7 @@ import io.github.hyperprivacy.core.rule.catalog.nativeResolverRule
 import io.github.hyperprivacy.core.rule.catalog.personalDataRules
 import io.github.hyperprivacy.core.rule.catalog.protectedHttpDnsRule
 import io.github.hyperprivacy.core.rule.catalog.sensorDataRule
+import io.github.hyperprivacy.core.scope.InjectionPolicy
 
 /**
  * The built-in rule set. Adding a rule is a data-only change: append an entry to the list of its
@@ -38,10 +39,16 @@ public object Catalog {
      */
     public const val PROTECTED_APPS: String = "protected"
 
+    private val declaredRules: List<Rule> =
+        analyticsRules + adRules + diagnosticsRules + deviceIdRules + appListRules + personalDataRules
+
     /**
      * Rules in a stable order: grouped by category, then in the order declared in each category file.
      * App-wide rules (`AppWideRules`) close their category and target packages the other in-process
-     * rules already inject into, so they never widen the scope. Every target is a vendor package.
+     * rules already inject into, so they never widen the scope. Packages incompatible with LSPosed
+     * injection ([InjectionPolicy.excludedPackages]) are stripped from in-process rules, and any rule
+     * left without targets is omitted so it never shows misleading coverage. Every target is a vendor
+     * package.
      */
     public val rules: List<Rule> = buildRules()
 
@@ -79,25 +86,40 @@ public object Catalog {
         .filter { it.kind != RuleKind.FIREWALL }
         .flatMapTo(sortedSetOf()) { it.packages }
 
-    /** Every package referenced by any rule. */
-    public val allPackages: Set<String> = rules.flatMapTo(sortedSetOf()) { it.packages }
+    /**
+     * Every package referenced by the catalog, including packages excluded from LSPosed injection
+     * ([InjectionPolicy.excludedPackages]) so backup import and the third-party app scanner still
+     * recognise them as catalog-known vendor packages.
+     */
+    public val allPackages: Set<String> = (declaredRules + rules).flatMapTo(sortedSetOf()) { it.packages }
 
     /**
      * The LSPosed scope: hooked packages plus system_server, which enforces FIREWALL rules.
      * FIREWALL targets are deliberately absent; injecting into them would add risk for nothing.
+     * Packages in [InjectionPolicy.excludedPackages] are absent as well.
      */
     public val scope: Set<String> = sortedSetOf(SYSTEM_SCOPE).apply { addAll(hookedPackages) }
 
     public fun byId(id: String): Rule? = byId[id]
 
     private fun buildRules(): List<Rule> {
-        val targeted = analyticsRules + adRules + diagnosticsRules + deviceIdRules + appListRules + personalDataRules
+        val targeted = declaredRules.mapNotNull(::applyInjectionPolicy)
         // App processes only: system_server rules (target SYSTEM_SCOPE) must not pull app-wide hooks into it.
         val injected = targeted.filter { it.kind != RuleKind.FIREWALL }
             .flatMapTo(sortedSetOf()) { it.packages }
             .apply { remove(SYSTEM_SCOPE) }
-        return analyticsRules + adRules + diagnosticsRules + deviceIdRules + appListRules + personalDataRules +
+        return targeted +
             httpDnsRule(injected - HTTPDNS_EXCLUDED_APPS) + browserHttpDnsRule(injected - HTTPDNS_EXCLUDED_APPS)
+    }
+
+    private fun applyInjectionPolicy(rule: Rule): Rule? {
+        if (rule.kind == RuleKind.FIREWALL) return rule
+        val eligible = rule.packages - InjectionPolicy.excludedPackages
+        return when {
+            eligible.isEmpty() -> null
+            eligible.size == rule.packages.size -> rule
+            else -> rule.copy(packages = eligible)
+        }
     }
 
     /** Rules applying to [packageName], in catalog order. */
