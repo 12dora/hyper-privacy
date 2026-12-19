@@ -1,6 +1,6 @@
 # 免 Root 模式（Shizuku）
 
-没有 Root、也未安装 LSPosed 时，HyperPrivacy 可借助 [Shizuku](https://shizuku.rikka.app/) 提供有限的防护：对 4 个纯上报系统应用在内核防火墙层整体断网。完整的 110 条规则、第三方应用防护与系统层隐藏仍需 Root 与 LSPosed。
+没有 Root、也未安装 LSPosed 时，HyperPrivacy 可借助 [Shizuku](https://shizuku.rikka.app/) 提供有限的防护：对 4 个纯上报系统应用在内核防火墙层整体断网。完整的 109 条规则、第三方应用防护与系统层隐藏仍需 Root 与 LSPosed。
 
 ## 1. 作用
 

@@ -8,7 +8,7 @@
 ![LSPosed API 101+](https://img.shields.io/badge/LSPosed-API%20101%2B-7E57C2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-基于 HyperOS 4 真机系统应用分析构建，内置 110 条规则（默认开启 97 条），覆盖 123 个系统应用，同时支持离线识别第三方应用内嵌的 210 个追踪 SDK（含 71 个广告 SDK）。应用商店、推送、云同步、查找设备、天气与系统更新等厂商服务均保持正常。模块应用本身不申请网络权限。
+基于 HyperOS 4 真机系统应用分析构建，内置 109 条规则（默认开启 96 条），覆盖 122 个系统应用，同时支持离线识别第三方应用内嵌的 210 个追踪 SDK（含 71 个广告 SDK）。应用商店、推送、云同步、查找设备、天气与系统更新等厂商服务均保持正常。模块应用本身不申请网络权限。
 
 <p align="center">
   <img src="docs/images/screenshots/home.png" width="23%" alt="概览页：防护状态与提醒">
@@ -23,8 +23,8 @@
 
 ### 系统应用防护
 
-- **规则覆盖**：110 条内置规则覆盖 123 个系统应用，按统计分析、日志诊断、广告、设备标识、应用列表、个人数据 6 类管理。
-- **默认策略**：默认开启 97 条规则，包含对通讯录、短信原文、应用列表、设备指纹与短信链接等高敏感上报通道的拦截；可能影响安全、支付、账号或定位的 13 条规则默认关闭，并注明具体影响，按需手动开启。
+- **规则覆盖**：109 条内置规则覆盖 122 个系统应用，按统计分析、日志诊断、广告、设备标识、应用列表、个人数据 6 类管理。
+- **默认策略**：默认开启 96 条规则，包含对通讯录、短信原文、应用列表、设备指纹与短信链接等高敏感上报通道的拦截；可能影响安全、支付、账号或定位的 13 条规则默认关闭，并注明具体影响，按需手动开启。
 - **设备标识保护**：向第三方应用返回符合行业规范的全零 OAID / VAID / AAID，系统与厂商服务读取不受影响。
 
 ### 第三方应用防护
@@ -135,7 +135,7 @@ LSPosed 不会自动勾选新装应用。在 HyperPrivacy 首页点击未防护�
 「已失效」表示应用更新后原拦截点失效；「待验证」表示应用已更新、尚未运行，下次运行时自动验证，无需操作；「不适用」表示本机该应用未包含对应组件（含厂商已移除），属正常状态。
 
 **没有 Root 能用吗？**
-可以，但功能有限。安装并启动 Shizuku 后，在概览页开启「免 Root 防护」，仅对 4 个纯上报系统应用断网；重启后需 Shizuku 运行才会恢复（ADB 模式下每次重启都需重新启动 Shizuku）。完整的 110 条规则与第三方应用防护需要 Root 与 LSPosed，详见 [免 Root 模式](docs/rootless.md)。
+可以，但功能有限。安装并启动 Shizuku 后，在概览页开启「免 Root 防护」，仅对 4 个纯上报系统应用断网；重启后需 Shizuku 运行才会恢复（ADB 模式下每次重启都需重新启动 Shizuku）。完整的 109 条规则与第三方应用防护需要 Root 与 LSPosed，详见 [免 Root 模式](docs/rootless.md)。
 
 **是否支持其他小米机型？有哪些防护边界？**
 规则仅针对本机已安装应用生效，其他 HyperOS 机型可直接使用。部分原生或自建加密网络通道、服务端关联、应用自有代码内的广告及用户主动授权的数据采集不在覆盖范围内，详见 [防护范围与规则覆盖](docs/privacy-surface.md)。
@@ -155,7 +155,7 @@ python3 -I scripts/gen-trackers.py   # 修改特征库后重新生成 SDK 特征
 
 **HyperPrivacy** is an LSPosed module for Xiaomi HyperOS that blocks telemetry, ad SDKs, device-ID collection, and app-list uploads across system and user-installed apps without disrupting vendor services (app store, push, cloud sync, Find Device, weather, OTA).
 
-- **System app protection**: 110 evidence-backed built-in rules (97 enabled by default) covering 123 system apps across six data categories, with zeroed OAID/VAID/AAID returned to third-party apps.
+- **System app protection**: 109 evidence-backed built-in rules (96 enabled by default) covering 122 system apps across six data categories, with zeroed OAID/VAID/AAID returned to third-party apps.
 - **Third-party app protection**: offline scanner identifying 210 tracker SDK signatures (71 ad SDKs) with per-app and per-SDK controls, origin-based ad SDK blocking independent of domains, per-app DRM ID isolation, forced system DNS, and optional hardware-fingerprint randomization and domain blocking for native libraries.
 - **Sensor protection** (per app, opt-in): coarsens motion, magnetic, barometer, light and battery readings so apps cannot easily infer keystrokes, speech, floor level or movement, or fingerprint the device from sensor calibration errors.
 - **System-level hiding**: hides identifier-bearing system settings, custom device names, installed app lists (per app), and the module itself from third-party apps.
