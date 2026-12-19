@@ -71,6 +71,8 @@ internal fun SettingsScreen(
     backup: BackupActions,
     onDiagnosticChange: (Boolean) -> Unit,
     onSelfHideChange: (Boolean) -> Unit,
+    launcherIcon: LauncherIconState,
+    onLauncherIconHiddenChange: (Boolean) -> Unit,
     onResetDefaults: () -> Unit,
     onOpenEndpoints: () -> Unit,
     onOpenConflicts: () -> Unit,
@@ -98,7 +100,7 @@ internal fun SettingsScreen(
     ) { inner ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding(inner)) {
             appearanceSection(appearance, onAppearanceChange)
-            privacySection(state, onSelfHideChange, onOpenAllowlist)
+            privacySection(state, launcherIcon, onSelfHideChange, onLauncherIconHiddenChange, onOpenAllowlist)
             backupSection(state.module.canEdit, backup) { confirmReset = true }
             val diagnostics =
                 DiagnosticsActions(onOpenHealth, onExport, onDiagnosticChange, onOpenEndpoints, onOpenConflicts)
@@ -133,11 +135,13 @@ internal fun ObservedRefresh(polling: Boolean, onRefresh: () -> Unit) {
     }
 }
 
-private enum class PrivacyRow { SELF_HIDE, ALLOWLIST }
+private enum class PrivacyRow { SELF_HIDE, HIDE_ICON, ALLOWLIST }
 
 private fun LazyListScope.privacySection(
     state: UiState,
+    launcherIcon: LauncherIconState,
     onSelfHideChange: (Boolean) -> Unit,
+    onLauncherIconHiddenChange: (Boolean) -> Unit,
     onOpenAllowlist: () -> Unit,
 ) {
     item(key = "privacy-title") { SectionHeader(stringResource(R.string.settings_privacy)) }
@@ -149,6 +153,20 @@ private fun LazyListScope.privacySection(
                 checked = state.selfHidden,
                 enabled = state.module.canEdit,
                 onCheckedChange = onSelfHideChange,
+            )
+
+            PrivacyRow.HIDE_ICON -> SwitchRow(
+                title = stringResource(R.string.settings_hide_icon),
+                summary = stringResource(
+                    if (launcherIcon.canHide) {
+                        R.string.settings_hide_icon_summary
+                    } else {
+                        R.string.settings_hide_icon_locked
+                    },
+                ),
+                checked = launcherIcon.hidden,
+                enabled = launcherIcon.enabled,
+                onCheckedChange = onLauncherIconHiddenChange,
             )
 
             PrivacyRow.ALLOWLIST -> NavRow(
@@ -340,6 +358,8 @@ private fun SettingsPreview() {
             backup = BackupActions({}, {}),
             onDiagnosticChange = {},
             onSelfHideChange = {},
+            launcherIcon = LauncherIconState(hidden = false, canHide = true),
+            onLauncherIconHiddenChange = {},
             onResetDefaults = {},
             onOpenEndpoints = {},
             onOpenConflicts = {},

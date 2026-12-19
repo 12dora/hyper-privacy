@@ -206,6 +206,9 @@
     <string name="settings_privacy">隐私</string>
     <string name="settings_self_hide">对其他应用隐藏本模块</string>
     <string name="settings_self_hide_summary">对第三方应用隐藏本模块</string>
+    <string name="settings_hide_icon">隐藏桌面图标</string>
+    <string name="settings_hide_icon_summary">隐藏后可从 LSPosed 打开</string>
+    <string name="settings_hide_icon_locked">需启用 LSPosed 模块</string>
     <string name="settings_diagnostics">诊断</string>
     <string name="settings_health_summary">查看已失效与待验证的规则</string>
     <string name="settings_diag_mode">诊断模式</string>

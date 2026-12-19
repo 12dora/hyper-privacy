@@ -226,6 +226,9 @@
     <string name="settings_privacy">Privacy</string>
     <string name="settings_self_hide">Hide this module</string>
     <string name="settings_self_hide_summary">Hidden from third-party apps</string>
+    <string name="settings_hide_icon">Hide launcher icon</string>
+    <string name="settings_hide_icon_summary">Open from LSPosed instead</string>
+    <string name="settings_hide_icon_locked">Requires an active LSPosed module</string>
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_health_summary">See stopped and pending rules</string>
     <string name="settings_diag_mode">Diagnostic mode</string>

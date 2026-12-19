@@ -35,14 +35,27 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.HyperPrivacy">
 
+        <!-- Always enabled so LSPosed can open settings even when the launcher icon is hidden. -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
         </activity>
+
+        <!-- Separate launcher entry so the home-screen icon can be hidden without disabling MainActivity. -->
+        <activity-alias
+            android:name=".ui.LauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Exported so hooked processes can report status. call() authenticates every caller by
              Binder uid against the module scope; query/insert/update/delete are inert. -->

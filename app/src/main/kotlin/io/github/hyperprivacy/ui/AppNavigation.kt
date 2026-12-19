@@ -23,13 +23,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.NavigationEventTransitionState
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import io.github.hyperprivacy.ModuleConnection
 import io.github.hyperprivacy.R
 import io.github.hyperprivacy.ui.app.AppScreen
 import io.github.hyperprivacy.ui.blocked.BlockedMemory
@@ -40,6 +45,8 @@ import io.github.hyperprivacy.ui.health.HealthScreen
 import io.github.hyperprivacy.ui.rootless.RootlessScreen
 import io.github.hyperprivacy.ui.search.SearchScreen
 import io.github.hyperprivacy.ui.settings.EndpointsScreen
+import io.github.hyperprivacy.ui.settings.LauncherIcon
+import io.github.hyperprivacy.ui.settings.LauncherIconState
 import io.github.hyperprivacy.ui.settings.SettingsScreen
 import io.github.hyperprivacy.ui.settings.rememberBackupActions
 import io.github.hyperprivacy.ui.theme.Appearance
@@ -245,6 +252,22 @@ private fun DetailPage(route: Route, state: UiState, shell: Shell, modifier: Mod
 private fun SettingsPage(state: UiState, shell: Shell, modifier: Modifier) {
     val model = shell.model
     val nav = shell.nav
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val live = model is MainViewModel
+    val service by ModuleConnection.service.collectAsStateWithLifecycle()
+    val frameworkBound = service != null
+    var launcherIcon by remember(context, live, frameworkBound) {
+        mutableStateOf(
+            if (live) LauncherIcon.state(context, frameworkBound) else LauncherIconState(canHide = true),
+        )
+    }
+    LaunchedEffect(lifecycle, context, live, frameworkBound) {
+        if (!live) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launcherIcon = LauncherIcon.state(context, frameworkBound)
+        }
+    }
     val appearance by AppearanceStore.appearance.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
@@ -256,6 +279,20 @@ private fun SettingsPage(state: UiState, shell: Shell, modifier: Modifier) {
         backup = rememberBackupActions(model.config),
         onDiagnosticChange = { model.setSwitch(ModuleSwitch.DIAGNOSTICS, it) },
         onSelfHideChange = { model.setSwitch(ModuleSwitch.SELF_HIDE, it) },
+        launcherIcon = launcherIcon,
+        onLauncherIconHiddenChange = { hide ->
+            launcherIcon = if (live) {
+                LauncherIcon.setHidden(context, hide, frameworkBound)
+            } else {
+                LauncherIcon.toggle(
+                    current = launcherIcon,
+                    hide = hide,
+                    live = false,
+                    setComponentState = {},
+                    readState = { launcherIcon },
+                )
+            }
+        },
         onResetDefaults = model::resetDefaults,
         onOpenEndpoints = { nav.push(Route.Endpoints) },
         onOpenConflicts = { nav.push(Route.Conflicts) },
