@@ -2,6 +2,16 @@
 
 版本号遵循语义化版本。每个版本的安装包见 [Releases](https://github.com/12dora/hyper-privacy/releases)。
 
+## 0.7.0（2026-12-19）
+
+### 修复
+
+- 修复小米汽车启动后退出的问题（[#20](https://github.com/12dora/hyper-privacy/issues/20)）。升级后请打开一次隐私卫士，自动将小米汽车移出本模块的 LSPosed 作用域。小米汽车不再启用进程内拦截。若仍闪退，请检查其他模块是否勾选了小米汽车。
+
+### 新增
+
+- 可在「设置 → 隐私」隐藏桌面图标（[#17](https://github.com/12dora/hyper-privacy/issues/17)）。隐藏后可从 LSPosed 打开隐私卫士，随时恢复图标。
+
 ## 0.6.4（2026-12-10）
 
 ### 修复
